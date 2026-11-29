@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Throwable;
 
 class MicrosoftAuthService
 {
@@ -76,7 +78,7 @@ class MicrosoftAuthService
     {
         try {
             $response = Http::asForm()
-                ->timeout(15)
+                ->timeout(20)
                 ->acceptJson()
                 ->post($this->authority().'/oauth2/v2.0/token', [
                     'client_id' => config('services.microsoft.client_id'),
@@ -86,8 +88,10 @@ class MicrosoftAuthService
                     'grant_type' => 'authorization_code',
                 ])
                 ->throw();
+        } catch (ConnectionException $exception) {
+            throw $this->failed($exception, 'The application server could not reach Microsoft. Please contact an administrator.');
         } catch (RequestException $exception) {
-            throw new RuntimeException('Could not complete Microsoft sign-in. Please try again.', 0, $exception);
+            throw $this->failed($exception, $this->tokenErrorMessage($exception));
         }
 
         $token = (string) $response->json('access_token');
@@ -123,12 +127,14 @@ class MicrosoftAuthService
     {
         try {
             $response = Http::withToken($accessToken)
-                ->timeout(15)
+                ->timeout(20)
                 ->acceptJson()
                 ->get('https://graph.microsoft.com/v1.0/me', $query)
                 ->throw();
+        } catch (ConnectionException $exception) {
+            throw $this->failed($exception, 'The application server could not reach Microsoft Graph. Please contact an administrator.');
         } catch (RequestException $exception) {
-            throw new RuntimeException('Could not complete Microsoft sign-in. Please try again.', 0, $exception);
+            throw $this->failed($exception, $this->graphErrorMessage($exception));
         }
 
         $profile = $response->json();
@@ -166,5 +172,54 @@ class MicrosoftAuthService
         $text = trim((string) $value);
 
         return $text !== '' ? $text : null;
+    }
+
+    private function tokenErrorMessage(RequestException $exception): string
+    {
+        $payload = $this->errorPayload($exception);
+        $code = strtolower($payload['error'] ?? '');
+        $description = $payload['error_description'] ?? $payload['error'] ?? '';
+
+        if (str_contains($description, 'AADSTS50011') || str_contains($description, 'redirect_uri') || $code === 'invalid_grant' && str_contains($description, 'redirect')) {
+            return 'Microsoft login redirect URL does not match Azure. Please contact an administrator.';
+        }
+
+        if (str_contains($description, 'AADSTS7000215') || str_contains($description, 'AADSTS7000222') || $code === 'invalid_client') {
+            return 'Microsoft login is misconfigured (client secret). Please contact an administrator.';
+        }
+
+        if ($code === 'invalid_grant') {
+            return 'Microsoft sign-in expired. Please try again.';
+        }
+
+        return 'Could not complete Microsoft sign-in. Please try again.';
+    }
+
+    private function graphErrorMessage(RequestException $exception): string
+    {
+        $status = $exception->response?->status();
+
+        if (in_array($status, [401, 403], true)) {
+            return 'Microsoft did not allow this app to read your work profile. Please contact an administrator.';
+        }
+
+        return 'Could not complete Microsoft sign-in. Please try again.';
+    }
+
+    /**
+     * @return array{error?: string, error_description?: string}
+     */
+    private function errorPayload(RequestException $exception): array
+    {
+        $json = $exception->response?->json();
+
+        return is_array($json) ? $json : [];
+    }
+
+    private function failed(Throwable $exception, string $message): RuntimeException
+    {
+        report($exception);
+
+        return new RuntimeException($message, 0, $exception);
     }
 }

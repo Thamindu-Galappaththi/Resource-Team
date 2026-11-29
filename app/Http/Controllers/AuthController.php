@@ -79,8 +79,10 @@ class AuthController extends Controller
         } catch (QueryException $exception) {
             report($exception);
 
-            return $this->microsoftFailed('Could not complete Microsoft sign-in. Please try again.');
+            return $this->microsoftFailed('Could not save the Microsoft account. Please contact an administrator.');
         } catch (RuntimeException $exception) {
+            report($exception);
+
             return $this->microsoftFailed($exception->getMessage());
         } catch (Throwable $exception) {
             report($exception);
