@@ -156,6 +156,54 @@ class LoginTest extends TestCase
             ->assertSessionHasErrors('microsoft');
     }
 
+    public function test_microsoft_login_explains_invalid_client_secret(): void
+    {
+        $this->configureMicrosoft();
+
+        Http::fake([
+            'https://login.microsoftonline.com/*' => Http::response([
+                'error' => 'invalid_client',
+                'error_description' => 'AADSTS7000215: Invalid client secret provided.',
+            ], 401),
+        ]);
+
+        $this->withSession(['microsoft_oauth_state' => 'oauth-state'])
+            ->get(route('login.microsoft.callback', [
+                'code' => 'auth-code',
+                'state' => 'oauth-state',
+            ]))
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors(['microsoft' => 'Microsoft login is misconfigured (client secret). Please contact an administrator.']);
+
+        $this->assertGuest();
+    }
+
+    public function test_microsoft_login_explains_graph_access_denied(): void
+    {
+        $this->configureMicrosoft();
+
+        Http::fake([
+            'https://login.microsoftonline.com/*' => Http::response([
+                'access_token' => 'graph-token',
+                'token_type' => 'Bearer',
+                'expires_in' => 3600,
+            ]),
+            'https://graph.microsoft.com/v1.0/me*' => Http::response([
+                'error' => ['code' => 'InvalidAuthenticationToken'],
+            ], 401),
+        ]);
+
+        $this->withSession(['microsoft_oauth_state' => 'oauth-state'])
+            ->get(route('login.microsoft.callback', [
+                'code' => 'auth-code',
+                'state' => 'oauth-state',
+            ]))
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors(['microsoft' => 'Microsoft did not allow this app to read your work profile. Please contact an administrator.']);
+
+        $this->assertGuest();
+    }
+
     public function test_slt_employee_can_login_with_microsoft(): void
     {
         $this->configureMicrosoft();
