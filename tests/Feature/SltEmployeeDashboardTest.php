@@ -311,7 +311,7 @@ class SltEmployeeDashboardTest extends TestCase
             ->get(route('canteen.calendar'))
             ->assertOk()
             ->assertSee('Canteen reservation calendar')
-            ->assertSee('Create reservation')
+            ->assertSee('Create Reservation')
             ->assertSee('is-slt-calendar', false)
             ->assertSee('reservation-calendar.js?v=33', false)
             ->assertDontSee('All locations')

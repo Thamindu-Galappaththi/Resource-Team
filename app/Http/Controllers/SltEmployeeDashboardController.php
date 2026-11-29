@@ -75,7 +75,7 @@ class SltEmployeeDashboardController extends Controller
             title: 'Canteen reservation calendar',
             subtitle: 'Click a date to view orders or create one for that slot.',
             createUrl: route('canteen.create'),
-            createLabel: 'Create reservation',
+            createLabel: 'Create Reservation',
             eventsUrl: route('canteen.calendar.events'),
             statsUrl: route('canteen.calendar.stats'),
             calendarUrl: route('canteen.calendar'),

@@ -106,7 +106,7 @@
                     </li>
                 @elseif($sltCanteen)
                     <li class="nav-small-cap">
-                        <span class="nav-small-cap-text">CANTEEN</span>
+                        <span class="nav-small-cap-text">CANTEEN RESERVATION</span>
                     </li>
                     <li class="sidebar-item">
                         <a class="sidebar-link {{ request()->routeIs('canteen.calendar') ? 'active' : '' }}" href="{{ route('canteen.calendar') }}">
@@ -117,7 +117,7 @@
                     <li class="sidebar-item">
                         <a class="sidebar-link {{ request()->routeIs('canteen.create', 'canteen.edit') ? 'active' : '' }}" href="{{ route('canteen.create') }}">
                             <span><i class="ti ti-plus"></i></span>
-                            <span class="hide-menu">Create reservation</span>
+                            <span class="hide-menu">Create Reservation</span>
                         </a>
                     </li>
                     <li class="sidebar-item">
