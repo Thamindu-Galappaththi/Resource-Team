@@ -166,6 +166,7 @@ class ApprovalController extends Controller
                     $locked->load('items');
                     $this->bookings->assertApprovedSlotFree($locked);
                 }
+                \App\Services\ReservationStatusMailer::rememberNote($locked, $data['comment']);
                 $locked->update(['status' => $status->value, 'approved_at' => $status === ReservationStatus::APPROVED ? now() : null]);
                 if ($status === ReservationStatus::APPROVED) {
                     $this->bookings->confirm($locked);

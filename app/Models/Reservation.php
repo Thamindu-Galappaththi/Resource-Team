@@ -34,6 +34,7 @@ class Reservation extends Model
         'end_time',
         'booking_type',
         'status',
+        'reminder_for_date',
         'submitted_at',
         'approved_at',
         'cancelled_at',
@@ -46,6 +47,7 @@ class Reservation extends Model
     {
         return [
             'reservation_date' => 'date',
+            'reminder_for_date' => 'date',
             'submitted_at' => 'datetime',
             'approved_at' => 'datetime',
             'cancelled_at' => 'datetime',

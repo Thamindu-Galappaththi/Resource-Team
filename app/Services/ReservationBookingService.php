@@ -158,6 +158,8 @@ class ReservationBookingService
                 );
             }
 
+            app(ReservationStatusMailer::class)->reservation($reservation);
+
             return $reservation;
         });
     }

@@ -193,6 +193,8 @@ class CanteenReservationController extends Controller
                 except: [auth()->id()]
             );
 
+            app(\App\Services\ReservationStatusMailer::class)->canteen($reservation);
+
             return $reservation;
         });
 
