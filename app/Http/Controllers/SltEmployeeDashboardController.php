@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Enums\CanteenReservationStatus;
-use App\Enums\MealType;
 use App\Enums\ReservationStatus;
 use App\Enums\ReservationType;
 use App\Models\CanteenReservation;
@@ -203,7 +202,7 @@ class SltEmployeeDashboardController extends Controller
         $events = [];
 
         $reservations = CanteenReservation::query()
-            ->with(['location', 'requestedBy'])
+            ->with(['location', 'requestedBy', 'mealMenu'])
             ->when($user?->usesSltEmployeeWorkspace(), fn ($query) => $query->whereIn('status', CanteenReservationStatus::calendarActive()))
             ->whereDate('reservation_date', '>=', $range['start']->toDateString())
             ->whereDate('reservation_date', '<', $range['end']->toDateString())
@@ -406,11 +405,12 @@ class SltEmployeeDashboardController extends Controller
         $start = Carbon::parse($iso.' '.$time, $timezone);
         $end = $start->copy()->addHour();
         $status = CanteenReservationStatus::tryFrom((string) $reservation->status);
-        $meal = MealType::tryFrom((string) $reservation->meal_type);
+        $plan = $reservation->mealPlanLabel();
         $mine = (int) $reservation->requested_by_user_id === (int) $user->id;
+        $label = $plan !== '' ? $plan : 'Canteen order';
         $title = $mine
-            ? ($reservation->reservation_name ?: ($meal?->label() ?? 'Canteen order'))
-            : ($reservation->location?->name ?: ($meal?->label() ?? 'Canteen order'));
+            ? ($reservation->reservation_name ?: $label)
+            : $label;
 
         return $this->calendarEvent(
             id: 'canteen-'.$reservation->id,
@@ -419,7 +419,7 @@ class SltEmployeeDashboardController extends Controller
             start: $start,
             end: $end,
             allDay: false,
-            resource: $meal?->label() ?? $reservation->location?->name ?? $title,
+            resource: $label,
             location: $reservation->location?->name ?? '—',
             status: $status?->label() ?? (string) $reservation->status,
             statusValue: match ($status) {

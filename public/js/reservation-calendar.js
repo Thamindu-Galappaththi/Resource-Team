@@ -650,7 +650,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.removeEventListener('mousedown', onSltMoreOutside);
         document.removeEventListener('keydown', onSltMoreKey);
         window.removeEventListener('resize', closeSltMorePop);
-        window.removeEventListener('scroll', closeSltMorePop, true);
+        window.removeEventListener('scroll', onSltMoreScroll, true);
     }
 
     function onSltMoreOutside(event) {
@@ -661,6 +661,93 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function onSltMoreKey(event) {
         if (event.key === 'Escape') closeSltMorePop();
+    }
+
+    function onSltMoreScroll(event) {
+        if (sltMorePop && sltMorePop.contains(event.target)) {
+            return;
+        }
+        closeSltMorePop();
+    }
+
+    function sltBookingMeta(event) {
+        const details = event?.extendedProps || {};
+        const start = details.reservationStart ? new Date(details.reservationStart)
+            : (event.start instanceof Date ? event.start : new Date(event.start));
+        const end = details.reservationEnd ? new Date(details.reservationEnd)
+            : (event.end instanceof Date ? event.end : new Date(event.end));
+        return formatStayTimes(start, end, details.duration, details.reservationType);
+    }
+
+    function sltBookingHaystack(event) {
+        const details = event?.extendedProps || {};
+        return [
+            sltEventLabel(event),
+            details.resource,
+            event?.title,
+            details.status,
+            sltStatusWord(details.statusValue || details.statusKey),
+            sltBookingMeta(event),
+            details.location,
+            details.reference,
+        ].filter(Boolean).join(' ').toLowerCase();
+    }
+
+    function sltStatusGroups(bookings) {
+        const order = ['Pending', 'Reserved', 'Completed', 'Cancelled'];
+        const groups = new Map(order.map((name) => [name, []]));
+        bookings.forEach((event) => {
+            const name = sltStatusWord(event?.extendedProps?.statusValue || event?.extendedProps?.statusKey);
+            if (!groups.has(name)) groups.set(name, []);
+            groups.get(name).push(event);
+        });
+        return [...groups.entries()].filter(([, items]) => items.length);
+    }
+
+    function renderSltMoreItems(pop, bookings) {
+        const query = String(pop.querySelector('.rc-more-pop__search')?.value || '').trim().toLowerCase();
+        const status = pop.querySelector('.rc-more-pop__chip.is-active')?.dataset.status || '';
+        const filtered = bookings.filter((event) => {
+            const word = sltStatusWord(event?.extendedProps?.statusValue || event?.extendedProps?.statusKey);
+            if (status && word !== status) return false;
+            return !query || sltBookingHaystack(event).includes(query);
+        });
+        const count = pop.querySelector('.rc-more-pop__count');
+        if (count) {
+            count.textContent = filtered.length === bookings.length
+                ? `${bookings.length} booking${bookings.length === 1 ? '' : 's'}`
+                : `${filtered.length} of ${bookings.length}`;
+        }
+        const body = pop.querySelector('.rc-more-pop__body');
+        if (!body) return;
+        if (!filtered.length) {
+            body.innerHTML = '<p class="rc-more-pop__empty">No bookings match this filter.</p>';
+            return;
+        }
+        const groups = sltStatusGroups(filtered);
+        const showGroups = groups.length > 1;
+        body.innerHTML = groups.map(([name, items]) => {
+            const heading = showGroups
+                ? `<div class="rc-more-pop__group">${escapeHtml(name)} · ${items.length}</div>`
+                : '';
+            const rows = items.map((event) => {
+                const index = bookings.indexOf(event);
+                const colors = sltChipColors(event);
+                const label = sltEventLabel(event);
+                return `<button type="button" class="rc-more-pop__item${event.extendedProps?.mine ? ' is-mine' : ''}" data-index="${index}" style="background:${colors.background};color:${colors.text}" title="${escapeHtml(label)}">
+                    <span class="rc-more-pop__label">${escapeHtml(label)}</span>
+                </button>`;
+            }).join('');
+            return `${heading}${rows}`;
+        }).join('');
+        body.querySelectorAll('.rc-more-pop__item').forEach((button) => {
+            button.addEventListener('click', (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                const booking = bookings[Number(button.dataset.index)];
+                if (booking) openSltBooking(booking);
+            });
+        });
     }
 
     function positionSltMorePop(pop, anchor) {
@@ -680,35 +767,50 @@ document.addEventListener('DOMContentLoaded', () => {
         closeSltMorePop();
         const bookings = uniqueDayBookings(items.filter((event) => !event.extendedProps?.isHoliday));
         if (!bookings.length) return;
+        const groups = sltStatusGroups(bookings);
         const pop = document.createElement('div');
         pop.className = 'rc-more-pop';
         pop.setAttribute('role', 'dialog');
         pop.setAttribute('aria-label', formatMorePopoverDate(date));
+        const search = bookings.length >= 8
+            ? `<label class="rc-more-pop__find"><span class="visually-hidden">Search bookings</span><input type="search" class="rc-more-pop__search" placeholder="Search this day" autocomplete="off"></label>`
+            : '';
+        const chips = groups.length > 1
+            ? `<div class="rc-more-pop__chips" role="tablist" aria-label="Filter by status">
+                <button type="button" class="rc-more-pop__chip is-active" data-status="">All · ${bookings.length}</button>
+                ${groups.map(([name, list]) => `<button type="button" class="rc-more-pop__chip" data-status="${escapeHtml(name)}">${escapeHtml(name)} · ${list.length}</button>`).join('')}
+            </div>`
+            : '';
         pop.innerHTML = `<div class="rc-more-pop__head">
-            <span class="rc-more-pop__title">${escapeHtml(formatMorePopoverDate(date))}</span>
+            <div class="rc-more-pop__heading">
+                <span class="rc-more-pop__title">${escapeHtml(formatMorePopoverDate(date))}</span>
+                <span class="rc-more-pop__count">${bookings.length} booking${bookings.length === 1 ? '' : 's'}</span>
+            </div>
             <button type="button" class="rc-more-pop__close" aria-label="Close">&times;</button>
         </div>
-        <div class="rc-more-pop__body">${bookings.map((event, index) => {
-            const colors = sltChipColors(event);
-            const label = sltEventLabel(event);
-            return `<button type="button" class="rc-more-pop__item${event.extendedProps?.mine ? ' is-mine' : ''}" data-index="${index}" style="background:${colors.background};color:${colors.text}" title="${escapeHtml(label)}">${escapeHtml(label)}</button>`;
-        }).join('')}</div>`;
+        ${search}${chips}
+        <div class="rc-more-pop__body"></div>`;
         document.body.appendChild(pop);
         sltMorePop = pop;
         pop.querySelector('.rc-more-pop__close')?.addEventListener('click', closeSltMorePop);
-        pop.querySelectorAll('.rc-more-pop__item').forEach((button) => {
-            button.addEventListener('click', (event) => {
+        pop.querySelector('.rc-more-pop__search')?.addEventListener('input', () => renderSltMoreItems(pop, bookings));
+        pop.querySelectorAll('.rc-more-pop__chip').forEach((chip) => {
+            chip.addEventListener('click', (event) => {
                 event.preventDefault();
                 event.stopPropagation();
-                const booking = bookings[Number(button.dataset.index)];
-                if (booking) openSltBooking(booking);
+                pop.querySelectorAll('.rc-more-pop__chip').forEach((node) => node.classList.toggle('is-active', node === chip));
+                renderSltMoreItems(pop, bookings);
             });
         });
+        renderSltMoreItems(pop, bookings);
         positionSltMorePop(pop, anchor);
         document.addEventListener('mousedown', onSltMoreOutside);
         document.addEventListener('keydown', onSltMoreKey);
         window.addEventListener('resize', closeSltMorePop);
-        window.addEventListener('scroll', closeSltMorePop, true);
+        window.addEventListener('scroll', onSltMoreScroll, true);
+        if (!isMobile) {
+            pop.querySelector('.rc-more-pop__search')?.focus();
+        }
     }
 
     function bindSltMonthActions(summary, date, preview, items) {

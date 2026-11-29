@@ -7,6 +7,8 @@ use App\Enums\ReservationStatus;
 use App\Enums\ReservationType;
 use App\Models\CanteenReservation;
 use App\Models\HostelStayDetail;
+use App\Models\Location;
+use App\Models\MealMenu;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\Resource;
@@ -282,7 +284,7 @@ class SltEmployeeDashboardTest extends TestCase
             ->assertSee('Hostel reservation calendar')
             ->assertSee('Create Hostel Reservation')
             ->assertSee('is-slt-calendar', false)
-            ->assertSee('reservation-calendar.js?v=31', false)
+            ->assertSee('reservation-calendar.js?v=33', false)
             ->assertDontSee('All locations')
             ->assertSee(route('hostel.create', absolute: false));
 
@@ -311,7 +313,7 @@ class SltEmployeeDashboardTest extends TestCase
             ->assertSee('Canteen reservation calendar')
             ->assertSee('Create reservation')
             ->assertSee('is-slt-calendar', false)
-            ->assertSee('reservation-calendar.js?v=31', false)
+            ->assertSee('reservation-calendar.js?v=33', false)
             ->assertDontSee('All locations')
             ->assertSee(route('canteen.create', absolute: false));
 
@@ -329,6 +331,39 @@ class SltEmployeeDashboardTest extends TestCase
         $this->assertNotEmpty($mineCanteen['extendedProps']['url'] ?? null);
         $this->assertEmpty($otherCanteen['extendedProps']['url'] ?? null);
         $this->assertNotSame('Secret canteen title', $otherCanteen['title']);
+    }
+
+    public function test_canteen_calendar_labels_use_the_meal_plan_not_the_meal_type(): void
+    {
+        $employee = User::factory()->role('slt_employee')->create();
+        $menu = MealMenu::query()->create([
+            'name' => 'Rice and curry',
+            'image_path' => 'meal-menus/rice.jpg',
+        ]);
+        $location = Location::factory()->create(['name' => 'Welisara']);
+        $reservation = CanteenReservation::factory()->create([
+            'requested_by_user_id' => $employee->id,
+            'reservation_name' => 'Team lunch order',
+            'location_id' => $location->id,
+            'meal_type' => 'lunch',
+            'meal_menu_id' => $menu->id,
+            'reservation_date' => now()->toDateString(),
+        ]);
+
+        $event = collect($this->actingAs($employee)
+            ->getJson(route('canteen.calendar.events', [
+                'start' => now()->subDay()->toDateString(),
+                'end' => now()->addMonths(2)->toDateString(),
+            ]))
+            ->assertOk()
+            ->json())
+            ->first(fn ($row) => ($row['extendedProps']['reservationId'] ?? null) === $reservation->id);
+
+        $this->assertNotNull($event);
+        $this->assertSame('Rice and curry', $event['extendedProps']['resource']);
+        $this->assertNotSame('Lunch', $event['extendedProps']['resource']);
+        $this->assertNotSame('Breakfast', $event['extendedProps']['resource']);
+        $this->assertNotSame('Welisara', $event['extendedProps']['resource']);
     }
 
     public function test_normal_calendar_hides_hostel_stays_for_slt_employees(): void
@@ -459,7 +494,7 @@ class SltEmployeeDashboardTest extends TestCase
             ->get(route('reservations.calendar'))
             ->assertOk()
             ->assertSee('is-slt-calendar', false)
-            ->assertSee('reservation-calendar.js?v=31', false)
+            ->assertSee('reservation-calendar.js?v=33', false)
             ->assertDontSee('All locations')
             ->assertDontSee('id="calendar-location"', false)
             ->assertDontSee('id="refreshCalendarButton"', false);
