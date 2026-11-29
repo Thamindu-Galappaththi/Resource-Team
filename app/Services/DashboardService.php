@@ -134,7 +134,7 @@ class DashboardService
                     'pending' => (clone $hostel)->where('status', ReservationStatus::PENDING_APPROVAL->value)->count(),
                     'actions' => [
                         ['key' => 'calendar', 'label' => 'Reservation Calendar', 'href' => route('hostel.calendar'), 'icon' => 'ti ti-calendar', 'variant' => 'ghost'],
-                        ['key' => 'create', 'label' => 'Create Hostel Reservation', 'href' => route('hostel.create'), 'icon' => 'ti ti-plus', 'variant' => 'solid'],
+                        ['key' => 'create', 'label' => 'Create Reservation', 'href' => route('hostel.create'), 'icon' => 'ti ti-plus', 'variant' => 'solid'],
                         ['key' => 'requests', 'label' => 'My Requests', 'href' => route('hostel.mine'), 'icon' => 'ti ti-list', 'variant' => 'ghost'],
                     ],
                 ],

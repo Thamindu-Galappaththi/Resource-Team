@@ -138,10 +138,10 @@ class NavigationAccessTest extends TestCase
         $this->actingAs($user)
             ->get(route('hostel.home'))
             ->assertOk()
+            ->assertSee('HOSTEL RESERVATION')
             ->assertSee('Reservation Calendar')
-            ->assertSee('Create Hostel Reservation')
+            ->assertSee('Create Reservation')
             ->assertSee('My Requests')
-            ->assertDontSee('Create Reservation</span>', false)
             ->assertDontSee('Create Canteen Reservation')
             ->assertDontSee('Existing Reservations');
     }

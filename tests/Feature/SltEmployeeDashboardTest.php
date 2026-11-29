@@ -235,10 +235,10 @@ class SltEmployeeDashboardTest extends TestCase
             ->assertOk()
             ->assertSee('Hostel Reservation')
             ->assertSee('Reservation Calendar')
-            ->assertSee('Create Hostel Reservation')
+            ->assertSee('Create Reservation')
             ->assertSee('My Requests')
             ->assertSee(route('hostel.calendar', absolute: false))
-            ->assertDontSee('Create Reservation</span>', false);
+            ->assertDontSee(route('reservations.create', absolute: false));
 
         $this->actingAs($employee)
             ->get(route('canteen.home'))
@@ -282,7 +282,7 @@ class SltEmployeeDashboardTest extends TestCase
             ->get(route('hostel.calendar'))
             ->assertOk()
             ->assertSee('Hostel reservation calendar')
-            ->assertSee('Create Hostel Reservation')
+            ->assertSee('Create Reservation')
             ->assertSee('is-slt-calendar', false)
             ->assertSee('reservation-calendar.js?v=33', false)
             ->assertDontSee('All locations')

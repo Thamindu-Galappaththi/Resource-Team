@@ -84,7 +84,7 @@
                     </li>
                 @elseif($sltHostel)
                     <li class="nav-small-cap">
-                        <span class="nav-small-cap-text">HOSTEL</span>
+                        <span class="nav-small-cap-text">HOSTEL RESERVATION</span>
                     </li>
                     <li class="sidebar-item">
                         <a class="sidebar-link {{ request()->routeIs('hostel.calendar') ? 'active' : '' }}" href="{{ route('hostel.calendar') }}">
@@ -95,7 +95,7 @@
                     <li class="sidebar-item">
                         <a class="sidebar-link {{ request()->routeIs('hostel.create', 'hostel.edit') ? 'active' : '' }}" href="{{ route('hostel.create') }}">
                             <span><i class="ti ti-bed"></i></span>
-                            <span class="hide-menu">Create Hostel Reservation</span>
+                            <span class="hide-menu">Create Reservation</span>
                         </a>
                     </li>
                     <li class="sidebar-item">

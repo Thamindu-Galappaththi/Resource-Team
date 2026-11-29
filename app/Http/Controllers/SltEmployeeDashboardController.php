@@ -43,7 +43,7 @@ class SltEmployeeDashboardController extends Controller
             title: 'Hostel reservation calendar',
             subtitle: 'Click a date to view stays or create one for that slot.',
             createUrl: route('hostel.create'),
-            createLabel: 'Create Hostel Reservation',
+            createLabel: 'Create Reservation',
             eventsUrl: route('hostel.calendar.events'),
             statsUrl: route('hostel.calendar.stats'),
             calendarUrl: route('hostel.calendar'),
