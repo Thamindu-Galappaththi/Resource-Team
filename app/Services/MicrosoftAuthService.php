@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -77,8 +78,8 @@ class MicrosoftAuthService
     private function accessToken(string $code): string
     {
         try {
-            $response = Http::asForm()
-                ->timeout(20)
+            $response = $this->http()
+                ->asForm()
                 ->acceptJson()
                 ->post($this->authority().'/oauth2/v2.0/token', [
                     'client_id' => config('services.microsoft.client_id'),
@@ -89,7 +90,7 @@ class MicrosoftAuthService
                 ])
                 ->throw();
         } catch (ConnectionException $exception) {
-            throw $this->failed($exception, 'The application server could not reach Microsoft. Please contact an administrator.');
+            throw $this->failed($exception, $this->connectionMessage($exception, 'Microsoft'));
         } catch (RequestException $exception) {
             throw $this->failed($exception, $this->tokenErrorMessage($exception));
         }
@@ -126,13 +127,13 @@ class MicrosoftAuthService
     private function graphMe(string $accessToken, array $query = []): array
     {
         try {
-            $response = Http::withToken($accessToken)
-                ->timeout(20)
+            $response = $this->http()
+                ->withToken($accessToken)
                 ->acceptJson()
                 ->get('https://graph.microsoft.com/v1.0/me', $query)
                 ->throw();
         } catch (ConnectionException $exception) {
-            throw $this->failed($exception, 'The application server could not reach Microsoft Graph. Please contact an administrator.');
+            throw $this->failed($exception, $this->connectionMessage($exception, 'Microsoft Graph'));
         } catch (RequestException $exception) {
             throw $this->failed($exception, $this->graphErrorMessage($exception));
         }
@@ -214,6 +215,71 @@ class MicrosoftAuthService
         $json = $exception->response?->json();
 
         return is_array($json) ? $json : [];
+    }
+
+    /**
+     * @return array<string, array{ok: bool, status: ?int, error: ?string}>
+     */
+    public function probeConnectivity(): array
+    {
+        $targets = [
+            'login' => $this->authority().'/v2.0/.well-known/openid-configuration',
+            'graph' => 'https://graph.microsoft.com/',
+        ];
+
+        $results = [];
+
+        foreach ($targets as $name => $url) {
+            try {
+                $response = $this->http()->get($url);
+                $results[$name] = [
+                    'ok' => $response->status() < 500,
+                    'status' => $response->status(),
+                    'error' => null,
+                ];
+            } catch (Throwable $exception) {
+                $results[$name] = [
+                    'ok' => false,
+                    'status' => null,
+                    'error' => $exception->getMessage(),
+                ];
+            }
+        }
+
+        return $results;
+    }
+
+    private function http(): PendingRequest
+    {
+        $options = [
+            'connect_timeout' => 10,
+            'timeout' => 30,
+            'curl' => defined('CURLOPT_IPRESOLVE') ? [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4] : [],
+        ];
+
+        $proxy = trim((string) config('services.microsoft.proxy'));
+        if ($proxy !== '') {
+            $options['proxy'] = $proxy;
+        }
+
+        $caBundle = trim((string) config('services.microsoft.ca_bundle'));
+        if ($caBundle !== '') {
+            $options['verify'] = $caBundle;
+        }
+
+        return Http::withOptions($options);
+    }
+
+    private function connectionMessage(ConnectionException $exception, string $target): string
+    {
+        $detail = trim(preg_replace('/\s+/', ' ', $exception->getMessage()) ?? '');
+        $detail = Str::limit($detail, 180, '');
+
+        if ($detail === '') {
+            return "The application server could not reach {$target}. Allow outbound HTTPS or set MICROSOFT_HTTP_PROXY.";
+        }
+
+        return "The application server could not reach {$target}: {$detail}";
     }
 
     private function failed(Throwable $exception, string $message): RuntimeException
