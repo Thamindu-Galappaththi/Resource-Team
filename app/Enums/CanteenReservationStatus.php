@@ -40,10 +40,11 @@ enum CanteenReservationStatus: string
     public function badgeClass(): string
     {
         return match ($this) {
-            self::APPROVED, self::CONFIRMED => 'bg-success-subtle text-success',
-            self::PENDING => 'bg-warning-subtle text-dark',
-            self::REJECTED, self::CANCELLED => 'bg-danger-subtle text-danger',
-            self::COMPLETED, self::EXPIRED => 'bg-secondary-subtle text-secondary',
+            self::APPROVED, self::CONFIRMED => 'bg-success',
+            self::PENDING => 'bg-warning text-dark',
+            self::REJECTED, self::EXPIRED => 'bg-danger',
+            self::COMPLETED => 'bg-primary',
+            self::CANCELLED => 'bg-secondary',
         };
     }
 
