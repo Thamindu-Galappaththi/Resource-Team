@@ -9,6 +9,50 @@
 
 .cp-page .cd-header { animation: cp-rise .48s cubic-bezier(.2, .75, .25, 1) both; }
 
+.cp-page .cp-simple-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: .75rem;
+    margin-bottom: 1.25rem;
+    padding: 1.35rem 1.5rem;
+    border-radius: 1rem;
+    background: linear-gradient(120deg, #123a7a 0%, #1769c2 52%, #5b4fc9 100%);
+    box-shadow: 0 .6rem 1.6rem rgba(23, 58, 130, .28);
+}
+
+.cp-page .cp-simple-title {
+    margin: 0;
+    color: #fff;
+    font-size: clamp(1.45rem, 2.4vw, 2rem);
+    font-weight: 700;
+    letter-spacing: -.04em;
+}
+
+.cp-page .cp-simple-subtitle {
+    margin: .35rem 0 0;
+    color: rgba(255, 255, 255, .82);
+}
+
+.cp-page .cp-simple-header > div { min-width: 0; flex: 1; }
+
+.cp-page .cp-simple-back {
+    flex-shrink: 0;
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, .72);
+    background: transparent;
+    border-radius: .65rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.cp-page .cp-simple-back:hover {
+    color: #1769c2;
+    background: #fff;
+    border-color: #fff;
+}
+
 .cp-page .cd-header .btn-outline-light:hover,
 .cp-page .cd-header .btn-outline-light:focus-visible {
     background: #fff;
@@ -585,6 +629,8 @@
     }
     .cp-filter-clear { flex: 1 1 auto; width: 100%; }
     .cp-detail-row { grid-template-columns: 1fr; gap: 4px; }
+    .cp-page .cp-simple-header { flex-wrap: wrap; }
+    .cp-page .cp-simple-back { width: 100%; justify-content: center; white-space: normal; }
 }
 
 @media (max-width: 480px) {

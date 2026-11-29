@@ -1,6 +1,12 @@
 @extends('layouts.app')
 
-@section('title', isset($reservation) ? 'Edit Reservation' : 'Create Reservation')
+@php
+    $sltCreate = auth()->user()?->usesSltEmployeeWorkspace();
+    $createTitle = isset($reservation)
+        ? ($sltCreate ? 'Edit Normal Reservation' : 'Edit Reservation')
+        : ($sltCreate ? 'Create Normal Reservation' : 'Create Reservation');
+@endphp
+@section('title', $createTitle)
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/create-user.css') }}?v=15">
@@ -30,7 +36,7 @@
 <div class="container-fluid mt-4 rv-page">
     <div class="rv-header">
         <div>
-            <h1 class="rv-title">{{ isset($reservation) ? 'Edit Reservation' : 'Create Reservation' }}</h1>
+            <h1 class="rv-title">{{ $createTitle }}</h1>
             <p class="rv-subtitle mb-0">{{ isset($reservation) ? 'Update this request and keep it in the approval queue.' : 'Select a resource, date, and time. Overlapping bookings are blocked automatically.' }}</p>
         </div>
         @if(auth()->user()?->usesSltEmployeeWorkspace())
