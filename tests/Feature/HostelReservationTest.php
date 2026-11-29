@@ -93,6 +93,31 @@ class HostelReservationTest extends TestCase
         Notification::assertSentTo($manager, NewReservationPending::class);
     }
 
+    public function test_hostel_reference_skips_a_number_already_used(): void
+    {
+        Notification::fake();
+
+        $year = now()->format('Y');
+        Reservation::factory()->create([
+            'type' => ReservationType::HOSTEL->value,
+            'reference' => 'HST-'.$year.'-000056',
+        ]);
+
+        $actor = User::factory()->role('coordinator')->create();
+        $setup = $this->hostelRoom(['male' => 4]);
+
+        $this->actingAs($actor)
+            ->post(route('hostel.store'), $this->payload($setup, [
+                'guest_name' => 'Ishara Madushanka',
+            ]))
+            ->assertRedirect();
+
+        $this->assertSame(
+            'HST-'.$year.'-000057',
+            Reservation::query()->where('type', ReservationType::HOSTEL->value)->latest('id')->value('reference')
+        );
+    }
+
     public function test_overlapping_stay_on_the_same_room_is_rejected(): void
     {
         $user = User::factory()->role('slt_employee')->create();

@@ -158,10 +158,12 @@ class ReservationBookingService
                 );
             }
 
-            app(ReservationStatusMailer::class)->reservation($reservation);
-
             return $reservation;
         });
+
+        app(ReservationStatusMailer::class)->reservation($reservation);
+
+        return $reservation;
     }
 
     public function updatePending(Reservation $reservation, array $payload, User $actor): Reservation
