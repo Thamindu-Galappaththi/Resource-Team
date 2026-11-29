@@ -189,6 +189,7 @@ class HostelReservationService
             }
 
             $from = $reservation->status;
+            ReservationStatusMailer::rememberNote($reservation, $reason);
             $reservation->update([
                 'status' => $status,
                 'approved_at' => $status === ReservationStatus::APPROVED->value ? now() : null,

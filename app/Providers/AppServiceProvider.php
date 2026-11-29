@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\CanteenReservation;
 use App\Models\DatabaseNotification;
 use App\Models\Reservation;
+use App\Observers\ReservationStatusObserver;
 use App\Policies\CanteenReservationPolicy;
 use App\Policies\ReservationPolicy;
 use App\Services\NotificationPresenter;
@@ -35,6 +36,8 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::policy(CanteenReservation::class, CanteenReservationPolicy::class);
         Gate::policy(Reservation::class, ReservationPolicy::class);
+        Reservation::observe(ReservationStatusObserver::class);
+        CanteenReservation::observe(ReservationStatusObserver::class);
 
         View::composer('components.sidebar', function () {
             auth()->user()?->loadMissing('role.permissions', 'roles.permissions');

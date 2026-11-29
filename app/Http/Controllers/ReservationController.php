@@ -41,7 +41,7 @@ class ReservationController extends Controller
             'categories' => $filters['categories'],
             'resources' => $filters['resources'],
             'filterCatalog' => $filters['filterCatalog'],
-            'statuses' => ReservationStatus::cases(),
+            'statuses' => ReservationStatus::listFilters(),
         ]);
     }
 
@@ -210,6 +210,7 @@ class ReservationController extends Controller
     public function calendarEvents(Request $request): JsonResponse
     {
         $this->authorize('viewAny', Reservation::class);
+        $this->bookings->expirePastPendingReservations();
         $filters = $request->validate([
             'start' => ['required', 'date'],
             'end' => ['required', 'date', 'after:start'],
@@ -223,6 +224,19 @@ class ReservationController extends Controller
 
         $rangeStart = Carbon::parse($filters['start'])->utc();
         $rangeEnd = Carbon::parse($filters['end'])->utc();
+        $visibleFrom = $this->sltCalendarVisibleFrom()?->copy()->utc();
+        if ($visibleFrom && $rangeEnd->lte($visibleFrom)) {
+            $holidays = collect(SriLankaHolidays::calendarEvents())->filter(function (array $event) use ($filters) {
+                $date = substr((string) ($event['start'] ?? ''), 0, 10);
+
+                return $date >= substr($filters['start'], 0, 10) && $date < substr($filters['end'], 0, 10);
+            });
+
+            return response()->json($holidays->values());
+        }
+        if ($visibleFrom && $rangeStart->lt($visibleFrom)) {
+            $rangeStart = $visibleFrom;
+        }
         $baseQuery = Reservation::query()
             ->with(['requester', 'location', 'hostelStay', 'items.resource.type.category'])
             ->where('status', '!=', ReservationStatus::DRAFT->value)
@@ -365,6 +379,8 @@ class ReservationController extends Controller
      */
     private function calendarPayload(Request $request): array
     {
+        $this->bookings->expirePastPendingReservations();
+
         $timezone = $this->bookings->timezone();
         $now = Carbon::now($timezone);
         $year = $request->filled('year') ? max(2000, min(2100, (int) $request->year)) : $now->year;
@@ -435,6 +451,9 @@ class ReservationController extends Controller
             $date = $currentDate->copy()->day($day);
             $iso = $date->toDateString();
             $dayItems = $byDate->get($iso, collect());
+            if ($isSlt && $iso < $now->toDateString()) {
+                $dayItems = collect();
+            }
 
             $holiday = $holidaysByDate[$iso] ?? null;
             $previewLimit = $holiday ? 1 : 2;
@@ -460,6 +479,11 @@ class ReservationController extends Controller
         $countedReservations = $isSlt
             ? $calendarReservations->where('mine', true)
             : $calendarReservations;
+        if ($isSlt) {
+            $countedReservations = $countedReservations->filter(
+                fn (array $row) => ($row['reservation_date'] ?? '') >= $todayKey
+            );
+        }
 
         return [
             'currentDate' => $currentDate,
@@ -683,11 +707,7 @@ class ReservationController extends Controller
      */
     private function calendarFilterOptions(?User $user): array
     {
-        $hiddenStatuses = [
-            ReservationStatus::DRAFT,
-            ReservationStatus::CANCELLED,
-            ReservationStatus::REJECTED,
-        ];
+        $statuses = collect(ReservationStatus::listFilters());
 
         if ($user?->usesSltEmployeeWorkspace()) {
             $own = Reservation::query()
@@ -723,8 +743,7 @@ class ReservationController extends Controller
             $categories = $categoryIds->isEmpty()
                 ? collect()
                 : ResourceCategory::query()->orderBy('name')->whereIn('id', $categoryIds)->get();
-            $statuses = collect(ReservationStatus::cases())
-                ->reject(fn (ReservationStatus $status) => in_array($status, $hiddenStatuses, true))
+            $statuses = $statuses
                 ->filter(fn (ReservationStatus $status) => $statusValues->contains($status->value))
                 ->values();
         } else {
@@ -734,9 +753,6 @@ class ReservationController extends Controller
                 ->orderBy('name_model')
                 ->get(['id', 'name_model', 'location_id', 'resource_type_id']);
             $locations = Location::query()->forResources()->ordered()->get();
-            $statuses = collect(ReservationStatus::cases())
-                ->reject(fn (ReservationStatus $status) => in_array($status, $hiddenStatuses, true))
-                ->values();
         }
 
         return [
@@ -766,6 +782,15 @@ class ReservationController extends Controller
         return $user !== null
             && ((int) $reservation->requester_id === (int) $user->id
                 || (int) $reservation->created_by_user_id === (int) $user->id);
+    }
+
+    private function sltCalendarVisibleFrom(): ?Carbon
+    {
+        if (! request()->user()?->usesSltEmployeeWorkspace()) {
+            return null;
+        }
+
+        return Carbon::now($this->bookings->timezone())->startOfDay();
     }
 
     private function excludeHostelForSlt($query): void

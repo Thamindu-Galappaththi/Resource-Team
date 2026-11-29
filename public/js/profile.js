@@ -7,10 +7,13 @@
     const title = page.querySelector('[data-rs-title]');
     const lead = page.querySelector('[data-rs-lead]');
     const tabs = [...page.querySelectorAll('[data-rs-tab-btn]')];
+    const hasSecurity = Boolean(page.querySelector('[data-rs-tab-btn="security"]'));
     const copy = {
         profile: {
             title: 'My Profile',
-            lead: 'Update the details used on reservations. Password changes are on the Security tab.',
+            lead: hasSecurity
+                ? 'Update the details used on reservations. Password changes are on the Security tab.'
+                : 'Update the details used on reservations.',
         },
         security: {
             title: 'Security',
@@ -19,7 +22,7 @@
     };
 
     function showTab(name, url, replace) {
-        const tab = name === 'security' ? 'security' : 'profile';
+        const tab = name === 'security' && hasSecurity ? 'security' : 'profile';
         page.dataset.rsTab = tab;
         page.querySelectorAll('[data-rs-panel]').forEach((panel) => {
             panel.hidden = panel.getAttribute('data-rs-panel') !== tab;
@@ -61,13 +64,35 @@
         showTab(params.get('tab') === 'security' ? 'security' : 'profile');
     });
 
+    function dismissAlert(alert) {
+        if (!alert.isConnected) {
+            return;
+        }
+        alert.style.transition = 'opacity .3s ease';
+        alert.style.opacity = '0';
+        setTimeout(() => alert.remove(), 300);
+    }
+
+    function scheduleAlertDismiss(alert) {
+        if (alert._rsTimer) {
+            clearTimeout(alert._rsTimer);
+        }
+        alert._rsTimer = setTimeout(() => dismissAlert(alert), 10000);
+    }
+
     function showAlert(target, message, type) {
         const host = page.querySelector(`[data-rs-alert="${target}"]`);
         if (!host) {
             return;
         }
-        host.innerHTML = `<div class="rs-alert rs-alert-${type === 'danger' ? 'err' : 'ok'}" role="${type === 'danger' ? 'alert' : 'status'}">${message}</div>`;
+        const kind = type === 'danger' ? 'err' : 'ok';
+        host.innerHTML = `<div class="rs-alert rs-alert-${kind}" role="${type === 'danger' ? 'alert' : 'status'}">${message}</div>`;
+        if (kind === 'ok') {
+            scheduleAlertDismiss(host.querySelector('.rs-alert'));
+        }
     }
+
+    page.querySelectorAll('.rs-alert-ok').forEach(scheduleAlertDismiss);
 
     function csrfHeaders() {
         return {
