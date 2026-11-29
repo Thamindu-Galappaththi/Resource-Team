@@ -101,6 +101,13 @@ class CanteenReservation extends Model
             ?? ucfirst(str_replace('_', ' ', (string) $this->meal_type));
     }
 
+    public function mealPlanLabel(): string
+    {
+        $this->loadMissing('mealMenu');
+
+        return trim((string) ($this->mealMenu?->name ?? ''));
+    }
+
     public function serviceTimeInput(): string
     {
         return substr((string) $this->reservation_time, 0, 5);

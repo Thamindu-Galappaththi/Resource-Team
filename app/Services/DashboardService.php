@@ -109,7 +109,7 @@ class DashboardService
                 [
                     'key' => 'resource',
                     'kicker' => 'Halls, labs & equipment',
-                    'title' => 'Normal reservation',
+                    'title' => 'Normal Reservation',
                     'blurb' => 'Reserve institute rooms, labs, and equipment for training and events.',
                     'image' => asset('images/dashboard/slt-card-resource.jpg'),
                     'accent' => '#0b3d91',
@@ -119,13 +119,13 @@ class DashboardService
                     'actions' => [
                         ['key' => 'calendar', 'label' => 'Reservation Calendar', 'href' => route('reservations.calendar'), 'icon' => 'ti ti-calendar', 'variant' => 'ghost'],
                         ['key' => 'create', 'label' => 'Create Reservation', 'href' => route('reservations.create'), 'icon' => 'ti ti-plus', 'variant' => 'solid'],
-                        ['key' => 'requests', 'label' => 'My requests', 'href' => route('reservations.mine'), 'icon' => 'ti ti-list', 'variant' => 'ghost'],
+                        ['key' => 'requests', 'label' => 'My Requests', 'href' => route('reservations.mine'), 'icon' => 'ti ti-list', 'variant' => 'ghost'],
                     ],
                 ],
                 [
                     'key' => 'hostel',
                     'kicker' => 'Guest stays',
-                    'title' => 'Hostel reservation',
+                    'title' => 'Hostel Reservation',
                     'blurb' => 'Request a hostel stay for visitors and staff accommodation.',
                     'image' => asset('images/dashboard/slt-card-hostel.jpg'),
                     'accent' => '#0f766e',
@@ -134,14 +134,14 @@ class DashboardService
                     'pending' => (clone $hostel)->where('status', ReservationStatus::PENDING_APPROVAL->value)->count(),
                     'actions' => [
                         ['key' => 'calendar', 'label' => 'Reservation Calendar', 'href' => route('hostel.calendar'), 'icon' => 'ti ti-calendar', 'variant' => 'ghost'],
-                        ['key' => 'create', 'label' => 'Create Hostel Reservation', 'href' => route('hostel.create'), 'icon' => 'ti ti-plus', 'variant' => 'solid'],
-                        ['key' => 'requests', 'label' => 'My requests', 'href' => route('hostel.mine'), 'icon' => 'ti ti-list', 'variant' => 'ghost'],
+                        ['key' => 'create', 'label' => 'Create Reservation', 'href' => route('hostel.create'), 'icon' => 'ti ti-plus', 'variant' => 'solid'],
+                        ['key' => 'requests', 'label' => 'My Requests', 'href' => route('hostel.mine'), 'icon' => 'ti ti-list', 'variant' => 'ghost'],
                     ],
                 ],
                 [
                     'key' => 'canteen',
                     'kicker' => 'Meals & catering',
-                    'title' => 'Canteen reservation',
+                    'title' => 'Canteen Reservation',
                     'blurb' => 'Order meals or event catering for your group from the canteen.',
                     'image' => asset('images/dashboard/slt-card-canteen.jpg'),
                     'accent' => '#c2410c',
@@ -150,8 +150,8 @@ class DashboardService
                     'pending' => (clone $canteen)->where('status', CanteenReservationStatus::PENDING->value)->count(),
                     'actions' => [
                         ['key' => 'calendar', 'label' => 'Reservation Calendar', 'href' => route('canteen.calendar'), 'icon' => 'ti ti-calendar', 'variant' => 'ghost'],
-                        ['key' => 'create', 'label' => 'Create reservation', 'href' => route('canteen.create'), 'icon' => 'ti ti-plus', 'variant' => 'solid'],
-                        ['key' => 'requests', 'label' => 'My requests', 'href' => route('canteen.mine'), 'icon' => 'ti ti-list', 'variant' => 'ghost'],
+                        ['key' => 'create', 'label' => 'Create Reservation', 'href' => route('canteen.create'), 'icon' => 'ti ti-plus', 'variant' => 'solid'],
+                        ['key' => 'requests', 'label' => 'My Requests', 'href' => route('canteen.mine'), 'icon' => 'ti ti-list', 'variant' => 'ghost'],
                     ],
                 ],
             ],

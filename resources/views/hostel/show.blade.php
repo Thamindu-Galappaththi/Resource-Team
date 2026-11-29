@@ -20,7 +20,7 @@
         <div class="hs-header-actions">
             <span class="badge {{ $reservation->statusEnum()->badgeClass() }}">{{ $reservation->statusEnum()->label() }}</span>
             @if(auth()->user()?->usesSltEmployeeWorkspace())
-                <a href="{{ route('hostel.mine') }}" class="btn hs-back"><i class="ti ti-arrow-left me-1"></i>Back to my hostel requests</a>
+                <a href="{{ route('hostel.mine') }}" class="btn hs-back"><i class="ti ti-arrow-left me-1"></i>Back to My Hostel Requests</a>
             @else
                 <a href="{{ route('hostel.index') }}" class="btn hs-back"><i class="ti ti-arrow-left me-1"></i>Back to list</a>
             @endif

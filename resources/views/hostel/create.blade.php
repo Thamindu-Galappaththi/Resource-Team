@@ -27,7 +27,7 @@
         </div>
         @if(auth()->user()?->usesSltEmployeeWorkspace())
             @if($editing)
-                <a href="{{ route('hostel.mine') }}" class="btn hc-back"><i class="ti ti-arrow-left me-1"></i>Back to my hostel requests</a>
+                <a href="{{ route('hostel.mine') }}" class="btn hc-back"><i class="ti ti-arrow-left me-1"></i>Back to My Hostel Requests</a>
             @endif
         @else
             <a href="{{ route('hostel.index') }}" class="btn hc-back"><i class="ti ti-arrow-left me-1"></i>Hostel Reservations</a>

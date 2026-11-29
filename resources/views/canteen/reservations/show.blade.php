@@ -8,22 +8,21 @@
 @endpush
 
 @section('content')
-<div class="container-fluid py-4 cp-page">
-    <header class="cd-header">
+<div class="container-fluid mt-4 cp-page">
+    <div class="cp-simple-header">
         <div>
-            <div class="cd-eyebrow"><i class="ti ti-tools-kitchen-2" aria-hidden="true"></i> Canteen operations</div>
-            <h1 class="cd-title">{{ $reservation->reservation_ref }}</h1>
-            <p class="cd-subtitle">{{ $reservation->reservation_name }}</p>
+            <h1 class="cp-simple-title">{{ $reservation->reservation_ref }}</h1>
+            <p class="cp-simple-subtitle mb-0">{{ $reservation->reservation_name }}</p>
         </div>
-        <div class="cd-actions">
-            <span class="cd-status cd-status--{{ $reservation->statusEnum()->tone() }}">{{ $reservation->statusEnum()->label() }}</span>
+        <div class="cp-simple-header-actions">
+            <span class="badge {{ $reservation->statusEnum()->badgeClass() }}">{{ $reservation->statusEnum()->label() }}</span>
             @if(auth()->user()?->usesSltEmployeeWorkspace())
-                <a href="{{ route('canteen.mine') }}" class="cd-btn cd-btn--outline"><i class="ti ti-arrow-left" aria-hidden="true"></i>Back to my canteen requests</a>
+                <a href="{{ route('canteen.mine') }}" class="btn cp-simple-back"><i class="ti ti-arrow-left me-1"></i>Back to My Canteen Requests</a>
             @else
-                <a href="{{ route('canteen.index') }}" class="cd-btn cd-btn--outline"><i class="ti ti-arrow-left" aria-hidden="true"></i>Back to list</a>
+                <a href="{{ route('canteen.index') }}" class="btn cp-simple-back"><i class="ti ti-arrow-left me-1"></i>Back to list</a>
             @endif
         </div>
-    </header>
+    </div>
 
     <div id="cp-flash" class="alert cp-auto-alert d-none" role="status"></div>
     @if(session('success'))

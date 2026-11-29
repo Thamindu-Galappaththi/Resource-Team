@@ -140,15 +140,16 @@
     }
 
     .rc-more-pop {
-        width: min(228px, calc(100vw - 24px));
+        width: min(340px, calc(100vw - 24px));
+        max-height: min(72vh, calc(100vh - 24px));
     }
 }
 
 .rc-more-pop {
     position: fixed;
     z-index: 1080;
-    width: 228px;
-    max-height: min(360px, calc(100vh - 24px));
+    width: 340px;
+    max-height: min(480px, calc(100vh - 24px));
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -160,7 +161,7 @@
 
 .rc-more-pop__head {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 8px;
     flex: 0 0 auto;
@@ -168,11 +169,104 @@
     border-bottom: 1px solid #e6ebf2;
 }
 
+.rc-more-pop__heading {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
 .rc-more-pop__title {
     font-size: 13px;
     font-weight: 600;
     color: #5b6575;
     line-height: 1.2;
+}
+
+.rc-more-pop__count {
+    font-size: 11px;
+    font-weight: 650;
+    color: #8a94a6;
+    line-height: 1.2;
+}
+
+.rc-more-pop .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.rc-more-pop__find {
+    display: block;
+    flex: 0 0 auto;
+    padding: 8px 8px 0;
+}
+
+.rc-more-pop__search {
+    width: 100%;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid #d8dee8;
+    border-radius: 6px;
+    color: #334155;
+    font-size: 12px;
+}
+
+.rc-more-pop__search:focus {
+    outline: 0;
+    border-color: #1769c2;
+    box-shadow: 0 0 0 3px rgba(23, 105, 194, 0.12);
+}
+
+.rc-more-pop__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    flex: 0 0 auto;
+    padding: 8px 8px 0;
+}
+
+.rc-more-pop__chip {
+    height: 24px;
+    padding: 0 8px;
+    border: 1px solid #d8dee8;
+    border-radius: 999px;
+    background: #f8fafc;
+    color: #5b6575;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 22px;
+    cursor: pointer;
+}
+
+.rc-more-pop__chip.is-active {
+    border-color: #1769c2;
+    background: #e8f0fa;
+    color: #1769c2;
+}
+
+.rc-more-pop__group {
+    margin: 2px 0 0;
+    padding: 4px 2px 2px;
+    color: #8a94a6;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.rc-more-pop__empty {
+    margin: 0;
+    padding: 12px 4px;
+    color: #8a94a6;
+    font-size: 12px;
+    text-align: center;
 }
 
 .rc-more-pop__close {
@@ -197,19 +291,37 @@
 }
 
 .rc-more-pop__item {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
     width: 100%;
     border: 0;
     border-radius: 4px;
-    padding: 5px 8px;
+    padding: 6px 8px;
     text-align: left;
     font-size: 12px;
     font-weight: 650;
-    line-height: 1.25;
+    line-height: 1.3;
     cursor: pointer;
+}
+
+.rc-more-pop__label {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.rc-more-pop__meta {
+    display: block;
+    opacity: .86;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: normal;
 }
 
 .fc .fc-refreshCalendar-button {

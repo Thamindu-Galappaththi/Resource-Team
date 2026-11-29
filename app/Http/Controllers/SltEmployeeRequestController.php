@@ -31,7 +31,7 @@ class SltEmployeeRequestController extends Controller
 
         return $this->renderRequests($request, [
             'kind' => 'resource',
-            'title' => 'My resource requests',
+            'title' => 'My Normal Requests',
             'subtitle' => 'Reservations you submitted for halls, labs, and equipment.',
             'columns' => ['Reference', 'Request', 'Date', 'Details', 'Status'],
             'requests' => $this->mapPaginator($reservations, function (Reservation $reservation) {
@@ -73,7 +73,7 @@ class SltEmployeeRequestController extends Controller
 
         return $this->renderRequests($request, [
             'kind' => 'hostel',
-            'title' => 'My hostel requests',
+            'title' => 'My Hostel Requests',
             'subtitle' => 'Hostel stays you requested for visitors and staff.',
             'columns' => ['Reference', 'Guest', 'Stay dates', 'Details', 'Status'],
             'requests' => $this->mapPaginator($reservations, function (Reservation $reservation) {
@@ -114,7 +114,7 @@ class SltEmployeeRequestController extends Controller
 
         return $this->renderRequests($request, [
             'kind' => 'canteen',
-            'title' => 'My canteen requests',
+            'title' => 'My Canteen Requests',
             'subtitle' => 'Meal and catering orders you submitted to the canteen.',
             'columns' => ['Reference', 'Request', 'Date', 'Details', 'Status'],
             'requests' => $this->mapPaginator($reservations, function (CanteenReservation $reservation) {

@@ -5,7 +5,7 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/resource-management.css') }}?v=11">
 <link rel="stylesheet" href="{{ asset('css/resource-calendar.css') }}?v=40">
-<link rel="stylesheet" href="{{ asset('css/reservation-calendar.css') }}?v=16">
+<link rel="stylesheet" href="{{ asset('css/reservation-calendar.css') }}?v=17">
 @endpush
 
 @section('content')
@@ -98,5 +98,5 @@
     };
 </script>
 <script src="{{ asset('js/resource-select.js') }}?v=4"></script>
-<script src="{{ asset('js/reservation-calendar.js') }}?v=31"></script>
+<script src="{{ asset('js/reservation-calendar.js') }}?v=33"></script>
 @endpush

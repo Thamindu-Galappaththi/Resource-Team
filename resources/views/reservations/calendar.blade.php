@@ -1,19 +1,19 @@
 @extends('layouts.app')
 
-@section('title', 'Reservation Calendar')
+@php $isSltEmployee = auth()->user()?->usesSltEmployeeWorkspace(); @endphp
+@section('title', $isSltEmployee ? 'Normal Reservation Calendar' : 'Reservation Calendar')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/resource-management.css') }}?v=11">
 <link rel="stylesheet" href="{{ asset('css/resource-calendar.css') }}?v=40">
-<link rel="stylesheet" href="{{ asset('css/reservation-calendar.css') }}?v=16">
+<link rel="stylesheet" href="{{ asset('css/reservation-calendar.css') }}?v=17">
 @endpush
 
 @section('content')
-@php $isSltEmployee = auth()->user()?->usesSltEmployeeWorkspace(); @endphp
 <div class="rc-page reservation-calendar-page{{ $isSltEmployee ? ' is-slt-calendar' : '' }}">
     <div class="rc-header">
         <div>
-            <h1 class="rc-title">Reservation Calendar</h1>
+            <h1 class="rc-title">{{ $isSltEmployee ? 'Normal Reservation Calendar' : 'Reservation Calendar' }}</h1>
             <p class="rc-subtitle">Click a date to view bookings or create one for that slot.</p>
         </div>
         @if($canCreate)
@@ -128,5 +128,5 @@
     };
 </script>
 <script src="{{ asset('js/resource-select.js') }}?v=4"></script>
-<script src="{{ asset('js/reservation-calendar.js') }}?v=31"></script>
+<script src="{{ asset('js/reservation-calendar.js') }}?v=33"></script>
 @endpush

@@ -9,19 +9,16 @@
 @endpush
 
 @section('content')
-<div class="container-fluid py-4 cp-page">
-    <header class="cd-header">
+<div class="container-fluid mt-4 cp-page">
+    <div class="cp-simple-header">
         <div>
-            <div class="cd-eyebrow"><i class="ti ti-tools-kitchen-2" aria-hidden="true"></i> Canteen operations</div>
-            <h1 class="cd-title">Create reservation</h1>
-            <p class="cd-subtitle">Plan your meal service with the canteen team.</p>
+            <h1 class="cp-simple-title">Create Canteen Reservation</h1>
+            <p class="cp-simple-subtitle mb-0">Plan your meal service with the canteen team.</p>
         </div>
         @unless(auth()->user()?->usesSltEmployeeWorkspace())
-            <div class="cd-actions">
-                <a href="{{ route('canteen.index') }}" class="cd-btn cd-btn--outline"><i class="ti ti-arrow-left" aria-hidden="true"></i>All reservations</a>
-            </div>
+            <a href="{{ route('canteen.index') }}" class="btn cp-simple-back"><i class="ti ti-arrow-left me-1"></i>Existing Canteen Reservations</a>
         @endunless
-    </header>
+    </div>
 
     @if($errors->any())
         <div class="alert alert-danger cp-auto-alert" role="alert"><strong>Please check the form.</strong> Some details need your attention.</div>
