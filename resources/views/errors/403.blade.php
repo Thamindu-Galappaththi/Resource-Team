@@ -69,7 +69,7 @@
         <span class="app-error__icon" aria-hidden="true"><i class="ti ti-lock"></i></span>
         <h1>Page not available</h1>
         @if($isSltEmployee)
-            <p>This section is not part of your workspace. Use Calendar, Create, or My requests to continue.</p>
+            <p>This section is not part of your workspace. Use Calendar, Create, or My Requests to continue.</p>
         @else
             <p>You do not have access to this page. Return to the dashboard to keep working.</p>
         @endif

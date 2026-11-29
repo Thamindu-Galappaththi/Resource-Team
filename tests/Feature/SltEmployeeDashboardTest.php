@@ -195,7 +195,7 @@ class SltEmployeeDashboardTest extends TestCase
         $this->actingAs($employee)->get(route('reservations.index'))
             ->assertForbidden()
             ->assertSee('Page not available')
-            ->assertSee('Calendar, Create, or My requests')
+            ->assertSee('Calendar, Create, or My Requests')
             ->assertDontSee('This page is not available for your role.');
         $this->actingAs($employee)->get(route('reservations.feed'))->assertForbidden();
         $this->actingAs($employee)->get(route('hostel.index'))
@@ -236,7 +236,7 @@ class SltEmployeeDashboardTest extends TestCase
             ->assertSee('Hostel Reservation')
             ->assertSee('Reservation Calendar')
             ->assertSee('Create Hostel Reservation')
-            ->assertSee('My requests')
+            ->assertSee('My Requests')
             ->assertSee(route('hostel.calendar', absolute: false))
             ->assertDontSee('Create Reservation</span>', false);
 

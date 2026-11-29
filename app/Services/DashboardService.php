@@ -119,7 +119,7 @@ class DashboardService
                     'actions' => [
                         ['key' => 'calendar', 'label' => 'Reservation Calendar', 'href' => route('reservations.calendar'), 'icon' => 'ti ti-calendar', 'variant' => 'ghost'],
                         ['key' => 'create', 'label' => 'Create Reservation', 'href' => route('reservations.create'), 'icon' => 'ti ti-plus', 'variant' => 'solid'],
-                        ['key' => 'requests', 'label' => 'My requests', 'href' => route('reservations.mine'), 'icon' => 'ti ti-list', 'variant' => 'ghost'],
+                        ['key' => 'requests', 'label' => 'My Requests', 'href' => route('reservations.mine'), 'icon' => 'ti ti-list', 'variant' => 'ghost'],
                     ],
                 ],
                 [
@@ -135,7 +135,7 @@ class DashboardService
                     'actions' => [
                         ['key' => 'calendar', 'label' => 'Reservation Calendar', 'href' => route('hostel.calendar'), 'icon' => 'ti ti-calendar', 'variant' => 'ghost'],
                         ['key' => 'create', 'label' => 'Create Hostel Reservation', 'href' => route('hostel.create'), 'icon' => 'ti ti-plus', 'variant' => 'solid'],
-                        ['key' => 'requests', 'label' => 'My requests', 'href' => route('hostel.mine'), 'icon' => 'ti ti-list', 'variant' => 'ghost'],
+                        ['key' => 'requests', 'label' => 'My Requests', 'href' => route('hostel.mine'), 'icon' => 'ti ti-list', 'variant' => 'ghost'],
                     ],
                 ],
                 [
@@ -151,7 +151,7 @@ class DashboardService
                     'actions' => [
                         ['key' => 'calendar', 'label' => 'Reservation Calendar', 'href' => route('canteen.calendar'), 'icon' => 'ti ti-calendar', 'variant' => 'ghost'],
                         ['key' => 'create', 'label' => 'Create reservation', 'href' => route('canteen.create'), 'icon' => 'ti ti-plus', 'variant' => 'solid'],
-                        ['key' => 'requests', 'label' => 'My requests', 'href' => route('canteen.mine'), 'icon' => 'ti ti-list', 'variant' => 'ghost'],
+                        ['key' => 'requests', 'label' => 'My Requests', 'href' => route('canteen.mine'), 'icon' => 'ti ti-list', 'variant' => 'ghost'],
                     ],
                 ],
             ],

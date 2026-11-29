@@ -79,7 +79,7 @@
                     <li class="sidebar-item">
                         <a class="sidebar-link {{ request()->routeIs('reservations.mine') ? 'active' : '' }}" href="{{ route('reservations.mine') }}">
                             <span><i class="ti ti-list"></i></span>
-                            <span class="hide-menu">My requests</span>
+                            <span class="hide-menu">My Requests</span>
                         </a>
                     </li>
                 @elseif($sltHostel)
@@ -101,7 +101,7 @@
                     <li class="sidebar-item">
                         <a class="sidebar-link {{ request()->routeIs('hostel.mine') ? 'active' : '' }}" href="{{ route('hostel.mine') }}">
                             <span><i class="ti ti-list"></i></span>
-                            <span class="hide-menu">My requests</span>
+                            <span class="hide-menu">My Requests</span>
                         </a>
                     </li>
                 @elseif($sltCanteen)
@@ -123,7 +123,7 @@
                     <li class="sidebar-item">
                         <a class="sidebar-link {{ request()->routeIs('canteen.mine') ? 'active' : '' }}" href="{{ route('canteen.mine') }}">
                             <span><i class="ti ti-list"></i></span>
-                            <span class="hide-menu">My requests</span>
+                            <span class="hide-menu">My Requests</span>
                         </a>
                     </li>
                 @endif
@@ -189,7 +189,7 @@
                     <li class="sidebar-item">
                         <a class="sidebar-link {{ request()->routeIs('reservations.mine') ? 'active' : '' }}" href="{{ route('reservations.mine') }}">
                             <span><i class="ti ti-list"></i></span>
-                            <span class="hide-menu">My requests</span>
+                            <span class="hide-menu">My Requests</span>
                         </a>
                     </li>
                 @endif
@@ -288,7 +288,7 @@
                     <li class="sidebar-item">
                         <a class="sidebar-link {{ request()->routeIs('hostel.mine') ? 'active' : '' }}" href="{{ route('hostel.mine') }}">
                             <span><i class="ti ti-list"></i></span>
-                            <span class="hide-menu">My requests</span>
+                            <span class="hide-menu">My Requests</span>
                         </a>
                     </li>
                 @endif
@@ -339,7 +339,7 @@
                     <li class="sidebar-item">
                         <a class="sidebar-link {{ request()->routeIs('canteen.mine') ? 'active' : '' }}" href="{{ route('canteen.mine') }}">
                             <span><i class="ti ti-list"></i></span>
-                            <span class="hide-menu">My requests</span>
+                            <span class="hide-menu">My Requests</span>
                         </a>
                     </li>
                 @endif
