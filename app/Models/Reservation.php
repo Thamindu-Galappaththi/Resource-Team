@@ -92,18 +92,27 @@ class Reservation extends Model
     public static function generateReference(?string $code = null): string
     {
         $prefix = ($code ?? config('reservations.reference_prefix', 'RRS')).'-'.now()->format('Y');
-        $latest = self::query()
-            ->where('reference', 'like', $prefix.'-%')
-            ->orderByDesc('id')
-            ->value('reference');
+        $query = self::query()->where('reference', 'like', $prefix.'-%');
 
+        if (self::query()->getConnection()->transactionLevel() > 0) {
+            $query->lockForUpdate();
+        }
+
+        $latest = $query->orderByDesc('id')->value('reference');
         $sequence = 1;
         if ($latest) {
             $parts = explode('-', $latest);
             $sequence = ((int) ($parts[2] ?? 0)) + 1;
         }
 
-        return sprintf('%s-%06d', $prefix, $sequence);
+        for ($offset = 0; $offset < 50; $offset++) {
+            $reference = sprintf('%s-%06d', $prefix, $sequence + $offset);
+            if (! self::query()->where('reference', $reference)->exists()) {
+                return $reference;
+            }
+        }
+
+        return sprintf('%s-%06d', $prefix, $sequence + 50);
     }
 
     public function requester(): BelongsTo
