@@ -5,7 +5,7 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/create-user.css') }}?v=15">
 <link rel="stylesheet" href="{{ asset('css/hostel-create.css') }}?v=9">
-<link rel="stylesheet" href="{{ asset('css/special-approval.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/special-approval.css') }}?v=2">
 @endpush
 
 @section('content')
@@ -167,5 +167,5 @@
 <script src="{{ asset('js/resource-select.js') }}?v=2"></script>
 <script src="{{ asset('js/cu-dropdowns.js') }}?v=4"></script>
 <script src="{{ asset('js/hostel-create.js') }}?v=5"></script>
-<script src="{{ asset('js/special-approval.js') }}?v=1"></script>
+<script src="{{ asset('js/special-approval.js') }}?v=2"></script>
 @endpush

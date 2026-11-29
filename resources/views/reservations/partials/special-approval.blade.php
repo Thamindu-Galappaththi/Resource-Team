@@ -18,8 +18,12 @@
 
     <div class="rv-special-docs" data-special-docs @if(! $specialChecked) hidden @endif>
         <label class="form-label" for="special_documents">Supporting documents <span class="text-muted">(optional)</span></label>
-        <input type="file" class="form-control @if($documentError) is-invalid @endif" id="special_documents" name="special_documents[]" multiple
-            accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" data-max-files="5" data-max-kb="5120">
+        <div class="rv-file @if($documentError) is-invalid @endif">
+            <input type="file" class="rv-file-input @if($documentError) is-invalid @endif" id="special_documents" name="special_documents[]" multiple
+                accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" data-max-files="5" data-max-kb="5120">
+            <span class="rv-file-btn">Choose files</span>
+            <span class="rv-file-name" data-special-docs-name>No file chosen</span>
+        </div>
         <div class="invalid-feedback @if($documentError) d-block @endif" data-special-docs-error>{{ $documentError }}</div>
         <p class="rv-hint mb-0 mt-2">Attach proof such as an approval letter or email. Up to 5 files, 5 MB each (PDF, Word, JPG, PNG).</p>
         <ul class="rv-doc-list" data-special-docs-picked hidden></ul>
