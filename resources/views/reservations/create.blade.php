@@ -41,7 +41,7 @@
         </div>
         @if(auth()->user()?->usesSltEmployeeWorkspace())
             @if(isset($reservation))
-                <a href="{{ route('reservations.mine') }}" class="btn rv-back"><i class="ti ti-arrow-left me-1"></i>Back to my resource requests</a>
+                <a href="{{ route('reservations.mine') }}" class="btn rv-back"><i class="ti ti-arrow-left me-1"></i>Back to My Normal Requests</a>
             @endif
         @else
             <a href="{{ route('reservations.index') }}" class="btn rv-back"><i class="ti ti-arrow-left me-1"></i>Existing Reservations</a>

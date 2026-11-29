@@ -51,7 +51,7 @@ class SltEmployeeDashboardTest extends TestCase
         $this->actingAs($employee)
             ->get(route('reservations.mine'))
             ->assertOk()
-            ->assertSee('My resource requests')
+            ->assertSee('My Normal Requests')
             ->assertSee('Reference')
             ->assertSee('Request')
             ->assertSee('Details')
@@ -83,7 +83,7 @@ class SltEmployeeDashboardTest extends TestCase
         $this->actingAs($employee)
             ->get(route('hostel.mine'))
             ->assertOk()
-            ->assertSee('My hostel requests')
+            ->assertSee('My Hostel Requests')
             ->assertSee('Guest')
             ->assertSee('Stay dates')
             ->assertSee('My hostel stay')
@@ -120,7 +120,7 @@ class SltEmployeeDashboardTest extends TestCase
         $html = $this->actingAs($employee)
             ->get(route('canteen.mine'))
             ->assertOk()
-            ->assertSee('My canteen requests')
+            ->assertSee('My Canteen Requests')
             ->assertSee('Reference')
             ->assertSee('Details')
             ->assertSee('Team lunch order')
@@ -163,7 +163,7 @@ class SltEmployeeDashboardTest extends TestCase
             ->assertOk()
             ->assertSee('Showing 11–12 of 12')
             ->assertSee('id="slt-results"', false)
-            ->assertDontSee('My resource requests')
+            ->assertDontSee('My Normal Requests')
             ->assertSee('Resource booking 11')
             ->assertSee('Resource booking 12')
             ->assertDontSee('>Resource booking 1<', false)
@@ -173,7 +173,7 @@ class SltEmployeeDashboardTest extends TestCase
             ->get(route('reservations.mine', ['page' => 2, 'partial' => 1]))
             ->assertOk()
             ->assertSee('Showing 11–12 of 12')
-            ->assertDontSee('My resource requests');
+            ->assertDontSee('My Normal Requests');
 
         $queries = 0;
         \Illuminate\Support\Facades\DB::listen(static function () use (&$queries) {
@@ -551,13 +551,13 @@ class SltEmployeeDashboardTest extends TestCase
         $this->actingAs($employee)
             ->get(route('reservations.show', $pending))
             ->assertOk()
-            ->assertSee('Back to my resource requests');
+            ->assertSee('Back to My Normal Requests');
 
         $this->actingAs($employee)
             ->get(route('reservations.edit', $pending))
             ->assertOk()
-            ->assertSee('Edit Reservation')
-            ->assertSee('Back to my resource requests');
+            ->assertSee('Edit Normal Reservation')
+            ->assertSee('Back to My Normal Requests');
     }
 
     public function test_slt_calendars_hide_reservations_before_today(): void

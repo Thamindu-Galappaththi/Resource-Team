@@ -16,7 +16,7 @@
             <p class="cp-simple-subtitle mb-0">{{ $reservation->reservation_ref }} · {{ $reservation->reservation_name }}</p>
         </div>
         @if(auth()->user()?->usesSltEmployeeWorkspace())
-            <a href="{{ route('canteen.mine') }}" class="btn cp-simple-back"><i class="ti ti-arrow-left me-1"></i>Back to my canteen requests</a>
+            <a href="{{ route('canteen.mine') }}" class="btn cp-simple-back"><i class="ti ti-arrow-left me-1"></i>Back to My Canteen Requests</a>
         @else
             <a href="{{ route('canteen.show', $reservation) }}" class="btn cp-simple-back"><i class="ti ti-arrow-left me-1"></i>Back to details</a>
         @endif

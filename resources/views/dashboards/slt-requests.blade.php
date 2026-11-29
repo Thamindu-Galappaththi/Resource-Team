@@ -18,7 +18,7 @@
         <header class="slt-hub__hero slt-hub__hero--compact">
             <a class="slt-back" href="{{ $kind === 'hostel' ? route('hostel.home') : ($kind === 'canteen' ? route('canteen.home') : route('reservations.home')) }}">
                 <i class="ti ti-arrow-left"></i>
-                Back to {{ $kind }} dashboard
+                Back to {{ $kind === 'hostel' ? 'Hostel Reservation' : ($kind === 'canteen' ? 'Canteen Reservation' : 'Normal Reservation') }}
             </a>
             <h1>{{ $title }}</h1>
             <p class="slt-hub__sub">{{ $subtitle }}</p>
