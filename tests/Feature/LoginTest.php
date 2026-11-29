@@ -6,6 +6,7 @@ use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -175,6 +176,33 @@ class LoginTest extends TestCase
             ->assertRedirect(route('login'))
             ->assertSessionHasErrors(['microsoft' => 'Microsoft login is misconfigured (client secret). Please contact an administrator.']);
 
+        $this->assertGuest();
+    }
+
+    public function test_microsoft_login_explains_when_server_cannot_reach_microsoft(): void
+    {
+        $this->configureMicrosoft();
+
+        Http::fake(function () {
+            throw new ConnectionException('cURL error 7: Failed to connect to login.microsoftonline.com port 443');
+        });
+
+        $this->withSession(['microsoft_oauth_state' => 'oauth-state'])
+            ->get(route('login.microsoft.callback', [
+                'code' => 'auth-code',
+                'state' => 'oauth-state',
+            ]))
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors('microsoft');
+
+        $this->assertStringContainsString(
+            'could not reach Microsoft',
+            session('errors')->first('microsoft')
+        );
+        $this->assertStringContainsString(
+            'cURL error 7',
+            session('errors')->first('microsoft')
+        );
         $this->assertGuest();
     }
 
