@@ -9,6 +9,7 @@ use App\Models\HostelStayDetail;
 use App\Models\Reservation;
 use App\Models\ReservationStatusHistory;
 use App\Models\User;
+use App\Notifications\ReservationDecision;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -164,7 +165,7 @@ class HostelReservationService
             ]);
         }
 
-        return DB::transaction(function () use ($reservation, $actor, $status, $reason, $context) {
+        $updated = DB::transaction(function () use ($reservation, $actor, $status, $reason, $context) {
             $reservation = Reservation::query()->whereKey($reservation->id)->lockForUpdate()->firstOrFail();
             if ($reservation->status !== ReservationStatus::PENDING_APPROVAL->value) {
                 throw ValidationException::withMessages([
@@ -175,7 +176,7 @@ class HostelReservationService
             if ($this->checkInHasPassed($reservation)) {
                 $this->expirePendingReservation($reservation);
 
-                return $reservation->load(['hostelStay', 'items', 'location', 'requester']);
+                return $reservation->load(['hostelStay', 'items', 'location', 'requester', 'createdBy']);
             }
 
             $items = $reservation->items()->orderBy('resource_id')->lockForUpdate()->get();
@@ -213,8 +214,31 @@ class HostelReservationService
                 'created_at' => now(),
             ]);
 
-            return $reservation->load(['hostelStay', 'items', 'location', 'requester']);
+            return $reservation->load(['hostelStay', 'items', 'location', 'requester', 'createdBy']);
         });
+
+        if (in_array($updated->status, [ReservationStatus::APPROVED->value, ReservationStatus::REJECTED->value], true)) {
+            $this->notifyDecision($updated, $actor, $reason);
+        }
+
+        return $updated;
+    }
+
+    private function notifyDecision(Reservation $reservation, User $actor, ?string $reason): void
+    {
+        $seen = [];
+
+        foreach ([$reservation->requester, $reservation->createdBy] as $person) {
+            if (! $person instanceof User || isset($seen[$person->id])) {
+                continue;
+            }
+            $seen[$person->id] = true;
+            NotificationRecipients::notifyOther(
+                $person,
+                new ReservationDecision($reservation, $actor, (string) ($reason ?? '')),
+                $actor
+            );
+        }
     }
 
     public function completePastApprovedReservations(): int

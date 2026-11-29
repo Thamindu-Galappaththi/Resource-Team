@@ -4,6 +4,8 @@
         const docs = box.querySelector('[data-special-docs]');
         const input = box.querySelector('input[type="file"]');
         const picked = box.querySelector('[data-special-docs-picked]');
+        const fileName = box.querySelector('[data-special-docs-name]');
+        const fileWrap = box.querySelector('.rv-file');
         const error = box.querySelector('[data-special-docs-error]');
         if (!checkbox || !docs || !input) return;
 
@@ -12,6 +14,7 @@
 
         function setError(message) {
             input.classList.toggle('is-invalid', Boolean(message));
+            fileWrap?.classList.toggle('is-invalid', Boolean(message));
             if (!error) return;
             error.textContent = message || '';
             error.classList.toggle('d-block', Boolean(message));
@@ -29,8 +32,15 @@
         }
 
         function renderPicked() {
-            if (!picked) return;
             const files = [...input.files];
+            if (fileName) {
+                fileName.textContent = files.length === 0
+                    ? 'No file chosen'
+                    : files.length === 1
+                        ? files[0].name
+                        : `${files.length} files chosen`;
+            }
+            if (!picked) return;
             picked.hidden = !files.length;
             picked.replaceChildren(...files.map((file) => {
                 const item = document.createElement('li');

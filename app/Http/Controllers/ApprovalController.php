@@ -226,12 +226,6 @@ class ApprovalController extends Controller
             return redirect()->route($route)->withErrors(['decision' => 'This stay expired at check-in, so the held beds were released.']);
         }
 
-        NotificationRecipients::notifyOther(
-            $updated->requester,
-            new ReservationDecision($updated, $request->user(), $comment),
-            $request->user()
-        );
-
         return redirect()->route($route)->with('success', 'Reservation '.$updated->reference.' '.$status->label().'.');
     }
 
