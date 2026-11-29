@@ -40,7 +40,7 @@ class SltEmployeeDashboardController extends Controller
         return view('dashboards.slt-fullcalendar', $this->sharedCalendarPage(
             $request,
             kind: 'hostel',
-            title: 'Hostel reservation calendar',
+            title: 'Hostel Reservation Calendar',
             subtitle: 'Click a date to view stays or create one for that slot.',
             createUrl: route('hostel.create'),
             createLabel: 'Create Reservation',
@@ -72,7 +72,7 @@ class SltEmployeeDashboardController extends Controller
         return view('dashboards.slt-fullcalendar', $this->sharedCalendarPage(
             $request,
             kind: 'canteen',
-            title: 'Canteen reservation calendar',
+            title: 'Canteen Reservation Calendar',
             subtitle: 'Click a date to view orders or create one for that slot.',
             createUrl: route('canteen.create'),
             createLabel: 'Create Reservation',

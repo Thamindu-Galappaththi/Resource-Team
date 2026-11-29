@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'Reservation Calendar')
+@php $isSltEmployee = auth()->user()?->usesSltEmployeeWorkspace(); @endphp
+@section('title', $isSltEmployee ? 'Normal Reservation Calendar' : 'Reservation Calendar')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/resource-management.css') }}?v=11">
@@ -9,11 +10,10 @@
 @endpush
 
 @section('content')
-@php $isSltEmployee = auth()->user()?->usesSltEmployeeWorkspace(); @endphp
 <div class="rc-page reservation-calendar-page{{ $isSltEmployee ? ' is-slt-calendar' : '' }}">
     <div class="rc-header">
         <div>
-            <h1 class="rc-title">Reservation Calendar</h1>
+            <h1 class="rc-title">{{ $isSltEmployee ? 'Normal Reservation Calendar' : 'Reservation Calendar' }}</h1>
             <p class="rc-subtitle">Click a date to view bookings or create one for that slot.</p>
         </div>
         @if($canCreate)
