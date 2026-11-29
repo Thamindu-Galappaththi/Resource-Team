@@ -14,6 +14,7 @@ use App\Models\ResourceType;
 use App\Models\User;
 use App\Notifications\NewReservationPending;
 use App\Notifications\ReservationCreated;
+use App\Notifications\ReservationDecision;
 use Database\Seeders\HostelReservationSeeder;
 use Database\Seeders\HostelRoomSeeder;
 use Database\Seeders\LocationSeeder;
@@ -413,6 +414,30 @@ class HostelReservationTest extends TestCase
             ->assertOk()
             ->assertDontSee('id="approveModal-')
             ->assertDontSee('id="rejectModal-');
+    }
+
+    public function test_hostel_manager_approval_notifies_the_employee_who_booked(): void
+    {
+        Notification::fake();
+
+        $employee = User::factory()->role('slt_employee')->create();
+        $manager = User::factory()->role('hostel_manager')->create();
+        $setup = $this->hostelRoom();
+
+        $this->actingAs($employee)
+            ->post(route('hostel.store'), $this->payload($setup))
+            ->assertRedirect();
+
+        $reservation = Reservation::query()->firstOrFail();
+
+        $this->actingAs($manager)
+            ->post(route('hostel.approval', $reservation), [
+                'status' => ReservationStatus::APPROVED->value,
+            ])
+            ->assertRedirect();
+
+        Notification::assertSentTo($employee, ReservationDecision::class);
+        Notification::assertNotSentTo($manager, ReservationDecision::class);
     }
 
     public function test_cancelled_rejected_and_approved_stays_hide_repeat_actions(): void
