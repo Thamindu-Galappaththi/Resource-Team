@@ -279,7 +279,7 @@ return [
         'slt_employee' => [
             'title' => 'Resource Reservation System',
             'subtitle' => 'Choose a reservation type to get started.',
-            'widgets' => ['Normal reservation', 'Hostel reservation', 'Canteen reservation'],
+            'widgets' => ['Normal Reservation', 'Hostel Reservation', 'Canteen Reservation'],
         ],
         'nebula_sms_user' => [
             'title' => 'Nebula SMS User Dashboard',

@@ -109,7 +109,7 @@ class DashboardService
                 [
                     'key' => 'resource',
                     'kicker' => 'Halls, labs & equipment',
-                    'title' => 'Normal reservation',
+                    'title' => 'Normal Reservation',
                     'blurb' => 'Reserve institute rooms, labs, and equipment for training and events.',
                     'image' => asset('images/dashboard/slt-card-resource.jpg'),
                     'accent' => '#0b3d91',
@@ -125,7 +125,7 @@ class DashboardService
                 [
                     'key' => 'hostel',
                     'kicker' => 'Guest stays',
-                    'title' => 'Hostel reservation',
+                    'title' => 'Hostel Reservation',
                     'blurb' => 'Request a hostel stay for visitors and staff accommodation.',
                     'image' => asset('images/dashboard/slt-card-hostel.jpg'),
                     'accent' => '#0f766e',
@@ -141,7 +141,7 @@ class DashboardService
                 [
                     'key' => 'canteen',
                     'kicker' => 'Meals & catering',
-                    'title' => 'Canteen reservation',
+                    'title' => 'Canteen Reservation',
                     'blurb' => 'Order meals or event catering for your group from the canteen.',
                     'image' => asset('images/dashboard/slt-card-canteen.jpg'),
                     'accent' => '#c2410c',

@@ -233,7 +233,7 @@ class SltEmployeeDashboardTest extends TestCase
         $this->actingAs($employee)
             ->get(route('hostel.home'))
             ->assertOk()
-            ->assertSee('Hostel reservation')
+            ->assertSee('Hostel Reservation')
             ->assertSee('Reservation Calendar')
             ->assertSee('Create Hostel Reservation')
             ->assertSee('My requests')
@@ -243,7 +243,7 @@ class SltEmployeeDashboardTest extends TestCase
         $this->actingAs($employee)
             ->get(route('canteen.home'))
             ->assertOk()
-            ->assertSee('Canteen reservation')
+            ->assertSee('Canteen Reservation')
             ->assertSee(route('canteen.calendar', absolute: false))
             ->assertSee(route('canteen.create', absolute: false));
     }
