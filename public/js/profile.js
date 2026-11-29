@@ -87,12 +87,14 @@
         }
         const kind = type === 'danger' ? 'err' : 'ok';
         host.innerHTML = `<div class="rs-alert rs-alert-${kind}" role="${type === 'danger' ? 'alert' : 'status'}">${message}</div>`;
-        if (kind === 'ok') {
-            scheduleAlertDismiss(host.querySelector('.rs-alert'));
-        }
+        scheduleAlertDismiss(host.querySelector('.rs-alert'));
     }
 
-    page.querySelectorAll('.rs-alert-ok').forEach(scheduleAlertDismiss);
+    function clearAlert(target) {
+        page.querySelector(`[data-rs-alert="${target}"]`)?.replaceChildren();
+    }
+
+    page.querySelectorAll('.rs-alert').forEach(scheduleAlertDismiss);
 
     function csrfHeaders() {
         return {
@@ -208,6 +210,9 @@
             onSuccess: () => form.reset(),
         });
     });
+
+    document.getElementById('rs-profile-form')?.addEventListener('input', () => clearAlert('profile'));
+    document.getElementById('rs-password-form')?.addEventListener('input', () => clearAlert('security'));
 
     document.getElementById('avatar')?.addEventListener('change', (event) => {
         const file = event.target.files?.[0];
