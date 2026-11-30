@@ -10,12 +10,17 @@ class NotificationPresenter
 {
     public const MESSAGE_LIMIT = 90;
 
+    private const ICON_ALIASES = [
+        'ti-calendar-check' => 'ti-circle-check',
+        'ti-calendar-x' => 'ti-calendar-off',
+    ];
+
     private const ICONS = [
         'NewUserCreated' => 'ti-user-plus',
         'ReservationCreated' => 'ti-calendar-plus',
         'NewReservationPending' => 'ti-calendar-time',
         'ReservationCancelled' => 'ti-calendar-off',
-        'ReservationDecision' => 'ti-calendar-event',
+        'ReservationDecision' => 'ti-circle-check',
         'CanteenReservationCreated' => 'ti-tools-kitchen-2',
         'NewCanteenReservationPending' => 'ti-tools-kitchen-2',
         'CanteenReservationStatusUpdated' => 'ti-tools-kitchen-2',
@@ -61,7 +66,7 @@ class NotificationPresenter
             'title' => $data['title'] ?? self::TITLES[$type] ?? 'Notification',
             'message' => Str::limit($fullMessage, self::MESSAGE_LIMIT),
             'full_message' => $fullMessage,
-            'icon' => $data['icon'] ?? self::ICONS[$type] ?? 'ti-bell',
+            'icon' => self::iconClass($data['icon'] ?? self::ICONS[$type] ?? 'ti-bell'),
             'url' => self::url($notification),
             'time' => $notification->created_at?->diffForHumans(),
             'created_at' => $notification->created_at?->toIso8601String(),
@@ -70,6 +75,13 @@ class NotificationPresenter
             'unread_url' => route('notifications.unread', $notification->id),
             'delete_url' => route('notifications.destroy', $notification->id),
         ];
+    }
+
+    private static function iconClass(string $icon): string
+    {
+        $icon = trim($icon);
+
+        return self::ICON_ALIASES[$icon] ?? $icon;
     }
 
     public static function url(DatabaseNotification $notification): ?string

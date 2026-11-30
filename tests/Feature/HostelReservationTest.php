@@ -416,6 +416,23 @@ class HostelReservationTest extends TestCase
             ->assertDontSee('id="rejectModal-');
     }
 
+    public function test_microsoft_slt_hostel_booking_still_notifies_the_manager(): void
+    {
+        Notification::fake();
+
+        $employee = User::factory()->role('slt_employee')->create();
+        $manager = User::factory()->role('hostel_manager')->create();
+        $setup = $this->hostelRoom(['male' => 4]);
+
+        $this->actingAs($employee)
+            ->withSession(['auth_portal' => 'microsoft'])
+            ->post(route('hostel.store'), $this->payload($setup))
+            ->assertRedirect();
+
+        Notification::assertSentTo($manager, NewReservationPending::class);
+        Notification::assertNotSentTo($employee, NewReservationPending::class);
+    }
+
     public function test_hostel_manager_approval_notifies_the_employee_who_booked(): void
     {
         Notification::fake();
