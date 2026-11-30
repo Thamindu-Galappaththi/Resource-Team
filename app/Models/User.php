@@ -183,11 +183,27 @@ class User extends Authenticatable
 
     public function usesSltEmployeeWorkspace(): bool
     {
-        if (session('auth_portal') === 'microsoft') {
+        if ($this->isCurrentMicrosoftSession()) {
             return true;
         }
 
         return $this->roleSlug() === 'slt_employee';
+    }
+
+    /**
+     * Microsoft login binds only the signed-in user to the SLT workspace.
+     * Other users must keep their own roles so approval notifications still reach
+     * resource owners, hostel managers, and canteen staff.
+     */
+    private function isCurrentMicrosoftSession(): bool
+    {
+        if (session('auth_portal') !== 'microsoft') {
+            return false;
+        }
+
+        $id = auth()->id();
+
+        return $id !== null && (int) $this->id === (int) $id;
     }
 
     /**

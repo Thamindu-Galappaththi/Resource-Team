@@ -182,12 +182,14 @@ class ApprovalController extends Controller
                     'context' => $specialOverride ? ['action' => 'special_override'] : null,
                     'created_at' => now(),
                 ]);
-                $locked->load('requester');
-                NotificationRecipients::notifyOther(
-                    $locked->requester,
-                    new ReservationDecision($locked, $request->user(), $data['comment']),
-                    $request->user()
-                );
+                $locked->load(['requester', 'createdBy']);
+                foreach ([$locked->requester, $locked->createdBy] as $person) {
+                    NotificationRecipients::notifyOther(
+                        $person,
+                        new ReservationDecision($locked, $request->user(), $data['comment']),
+                        $request->user()
+                    );
+                }
             });
         } catch (ReservationConflictException) {
             $route = $specialOverride ? 'approvals.special' : 'approvals.index';

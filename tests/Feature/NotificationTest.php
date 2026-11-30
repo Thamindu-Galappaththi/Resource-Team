@@ -151,6 +151,66 @@ class NotificationTest extends TestCase
         Notification::assertNotSentTo([$requester, $management], NewReservationPending::class);
     }
 
+    public function test_microsoft_slt_booking_still_notifies_resource_owners(): void
+    {
+        Notification::fake();
+
+        $employee = User::factory()->role('slt_employee')->create();
+        $owner = User::factory()->role('resource_owner')->create();
+        $resource = Resource::factory()->create();
+
+        $this->actingAs($employee)
+            ->withSession(['auth_portal' => 'microsoft'])
+            ->post(route('reservations.store'), [
+                'resource_id' => $resource->id,
+                'resource_ids' => [$resource->id],
+                'requester_id' => $employee->id,
+                'location_id' => $resource->location_id,
+                'category_id' => $resource->type->resource_category_id,
+                'reservation_date' => now()->addDay()->toDateString(),
+                'start_time' => '09:00',
+                'end_time' => '12:00',
+                'title' => 'SLT hall booking',
+                'purpose' => 'Team session',
+                'attendee_count' => 6,
+            ])
+            ->assertRedirect();
+
+        $this->assertTrue($owner->hasPermission('approvals.index'));
+        Notification::assertSentTo($owner, NewReservationPending::class);
+        Notification::assertNotSentTo($employee, NewReservationPending::class);
+    }
+
+    public function test_microsoft_slt_canteen_booking_still_notifies_kitchen(): void
+    {
+        Notification::fake();
+
+        $employee = User::factory()->role('slt_employee')->create();
+        $kitchen = User::factory()->role('canteen')->create();
+        $menu = MealMenu::query()->create([
+            'name' => 'Microsoft lunch',
+            'image_path' => 'meal-menus/ms-lunch.jpg',
+        ]);
+        $location = Location::factory()->create();
+
+        $this->actingAs($employee)
+            ->withSession(['auth_portal' => 'microsoft'])
+            ->post(route('canteen.store'), [
+                'reservation_name' => 'SLT team lunch',
+                'meal_type' => 'lunch',
+                'meal_menu_id' => $menu->id,
+                'location_id' => $location->id,
+                'reservation_date' => now()->addDay()->toDateString(),
+                'reservation_time' => '12:30',
+                'number_of_orders' => 8,
+                'order_details' => 'Rice and curry',
+            ])
+            ->assertRedirect();
+
+        Notification::assertSentTo($kitchen, NewCanteenReservationPending::class);
+        Notification::assertNotSentTo($employee, NewCanteenReservationPending::class);
+    }
+
     public function test_booking_for_another_user_notifies_that_requester_not_the_creator(): void
     {
         Notification::fake();
