@@ -110,9 +110,9 @@ class ApprovalController extends Controller
                 'created_at' => now(),
             ]);
             if ($fromStatus === ReservationStatus::PENDING_APPROVAL->value) {
-                $locked->load('requester');
-                NotificationRecipients::notifyOther(
-                    $locked->requester,
+                $locked->load(['requester', 'createdBy']);
+                NotificationRecipients::notifyPeople(
+                    [$locked->requester, $locked->createdBy],
                     new ReservationDecision($locked, $request->user(), $request->input('archive_reason')),
                     $request->user()
                 );
@@ -183,13 +183,11 @@ class ApprovalController extends Controller
                     'created_at' => now(),
                 ]);
                 $locked->load(['requester', 'createdBy']);
-                foreach ([$locked->requester, $locked->createdBy] as $person) {
-                    NotificationRecipients::notifyOther(
-                        $person,
-                        new ReservationDecision($locked, $request->user(), $data['comment']),
-                        $request->user()
-                    );
-                }
+                NotificationRecipients::notifyPeople(
+                    [$locked->requester, $locked->createdBy],
+                    new ReservationDecision($locked, $request->user(), $data['comment']),
+                    $request->user()
+                );
             });
         } catch (ReservationConflictException) {
             $route = $specialOverride ? 'approvals.special' : 'approvals.index';

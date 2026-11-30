@@ -41,15 +41,26 @@ class NotificationRecipients
 
     public static function notifyOther(?User $recipient, Notification $notification, User|int|null $actor): void
     {
-        if (! $recipient) {
-            return;
-        }
+        self::notifyPeople([$recipient], $notification, $actor);
+    }
 
+    /**
+     * @param  iterable<int, User|null>  $people
+     */
+    public static function notifyPeople(iterable $people, Notification $notification, User|int|null $actor): void
+    {
         $actorId = $actor instanceof User ? $actor->id : $actor;
-        if ($actorId !== null && (int) $recipient->id === (int) $actorId) {
-            return;
-        }
+        $seen = [];
 
-        $recipient->notify($notification);
+        foreach ($people as $person) {
+            if (! $person instanceof User || isset($seen[$person->id])) {
+                continue;
+            }
+            if ($actorId !== null && (int) $person->id === (int) $actorId) {
+                continue;
+            }
+            $seen[$person->id] = true;
+            $person->notify($notification);
+        }
     }
 }

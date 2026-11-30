@@ -12,6 +12,7 @@ use App\Models\ReservationItem;
 use App\Models\Resource;
 use App\Models\User;
 use App\Notifications\CanteenReservationCreated;
+use App\Notifications\CanteenReservationStatusUpdated;
 use App\Notifications\NewCanteenReservationPending;
 use App\Notifications\NewReservationPending;
 use App\Notifications\NewUserCreated;
@@ -261,6 +262,9 @@ class NotificationTest extends TestCase
             'cancellation_reason' => 'Changed my mind',
         ])->assertRedirect();
         Notification::assertNotSentTo($requester, ReservationCancelled::class);
+        Notification::assertSentTo($admin, ReservationCancelled::class);
+
+        Notification::fake();
 
         $theirs = Reservation::factory()->create([
             'requester_id' => $requester->id,
@@ -303,10 +307,59 @@ class NotificationTest extends TestCase
             'comment' => 'Looks good',
         ])->assertRedirect();
 
+        Notification::assertSentToTimes($requester, ReservationDecision::class, 1);
         Notification::assertSentTo($requester, ReservationDecision::class, function (ReservationDecision $notification) use ($requester) {
             return $notification->toArray($requester)['icon'] === 'ti-circle-check';
         });
         Notification::assertNotSentTo($approver, ReservationDecision::class);
+    }
+
+    public function test_change_request_notifies_the_employee_once(): void
+    {
+        Notification::fake();
+
+        $requester = User::factory()->role('slt_employee')->create();
+        $approver = User::factory()->role('resource_owner')->create();
+        $resource = Resource::factory()->create(['status' => 'active']);
+        $reservation = Reservation::factory()->create([
+            'requester_id' => $requester->id,
+            'created_by_user_id' => $requester->id,
+            'status' => ReservationStatus::PENDING_APPROVAL->value,
+            'location_id' => $resource->location_id,
+        ]);
+        ReservationItem::factory()->create([
+            'reservation_id' => $reservation->id,
+            'resource_id' => $resource->id,
+        ]);
+
+        $this->actingAs($approver)->post(route('approvals.decision', $reservation), [
+            'decision' => 'request_changes',
+            'comment' => 'Please adjust the time',
+        ])->assertRedirect();
+
+        Notification::assertSentToTimes($requester, ReservationDecision::class, 1);
+        Notification::assertNotSentTo($approver, ReservationDecision::class);
+    }
+
+    public function test_employee_canteen_cancel_notifies_kitchen(): void
+    {
+        Notification::fake();
+
+        $employee = User::factory()->role('slt_employee')->create();
+        $kitchen = User::factory()->role('canteen')->create();
+        $reservation = CanteenReservation::factory()->create([
+            'requested_by_user_id' => $employee->id,
+            'status' => 'pending',
+        ]);
+
+        $this->actingAs($employee)
+            ->delete(route('canteen.destroy', $reservation), [
+                'cancellation_reason' => 'Plans changed',
+            ])
+            ->assertRedirect();
+
+        Notification::assertSentTo($kitchen, CanteenReservationStatusUpdated::class);
+        Notification::assertNotSentTo($employee, CanteenReservationStatusUpdated::class);
     }
 
     public function test_canteen_create_notifies_kitchen_not_the_requester(): void
