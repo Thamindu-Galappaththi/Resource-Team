@@ -29,9 +29,9 @@ class CanteenReservationStatusUpdated extends Notification
             'status' => $this->reservation->status,
             'comment' => $this->reservation->approval_comments,
             'icon' => 'ti-tools-kitchen-2',
-            'title' => 'Canteen reservation update',
+            'title' => 'Canteen reservation '.$this->reservation->statusEnum()->label(),
             'url' => route('canteen.show', $this->reservation),
-            'message' => 'Canteen reservation '.$this->reservation->reservation_ref.' is now '.$this->reservation->status.'.',
+            'message' => 'Canteen reservation '.$this->reservation->reservation_ref.' is '.$this->reservation->statusEnum()->label().'.',
         ];
     }
 }

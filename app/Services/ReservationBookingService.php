@@ -308,15 +308,34 @@ class ReservationBookingService
 
             $this->recordHistory($reservation, $from, ReservationStatus::CANCELLED->value, $actor, $reason);
 
-            $reservation->load(['requester', 'items', 'location']);
-            NotificationRecipients::notifyOther(
-                $reservation->requester,
-                new ReservationCancelled($reservation),
-                $actor
-            );
+            $reservation->load(['requester', 'createdBy', 'items', 'location']);
+            $this->notifyCancellation($reservation, $actor);
 
             return $reservation;
         });
+    }
+
+    private function notifyCancellation(Reservation $reservation, User $actor): void
+    {
+        $notice = new ReservationCancelled($reservation);
+        $partyIds = array_map('intval', array_filter([$reservation->requester_id, $reservation->created_by_user_id]));
+        $actorIsParty = in_array((int) $actor->id, $partyIds, true);
+
+        if ($actorIsParty) {
+            NotificationRecipients::notify(
+                $reservation->type === ReservationType::HOSTEL->value ? 'hostel.manage' : 'approvals.index',
+                $notice,
+                except: [$actor->id]
+            );
+
+            return;
+        }
+
+        NotificationRecipients::notifyPeople(
+            [$reservation->requester, $reservation->createdBy],
+            $notice,
+            $actor
+        );
     }
 
     public function confirm(Reservation $reservation): void

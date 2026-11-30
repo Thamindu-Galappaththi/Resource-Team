@@ -299,14 +299,23 @@ class CanteenReservationController extends Controller
         }
 
         $reason = trim((string) $request->input('cancellation_reason', ''));
+        $actor = $request->user();
 
-        DB::transaction(function () use ($reservation, $reason) {
+        DB::transaction(function () use ($reservation, $reason, $actor) {
             $reservation->update([
                 'status' => CanteenReservationStatus::CANCELLED->value,
-                'approved_by_user_id' => auth()->id(),
+                'approved_by_user_id' => $actor->id,
                 'approval_comments' => $reason !== '' ? $reason : $reservation->approval_comments,
             ]);
         });
+
+        $reservation->load('requestedBy');
+        $notice = new CanteenReservationStatusUpdated($reservation, $actor);
+        if ((int) $reservation->requested_by_user_id === (int) $actor->id) {
+            NotificationRecipients::notify('canteen.manage', $notice, except: [$actor->id]);
+        } else {
+            NotificationRecipients::notifyOther($reservation->requestedBy, $notice, $actor);
+        }
 
         return redirect()
             ->route(auth()->user()?->usesSltEmployeeWorkspace() ? 'canteen.mine' : 'canteen.index')

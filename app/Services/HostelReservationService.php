@@ -226,19 +226,11 @@ class HostelReservationService
 
     private function notifyDecision(Reservation $reservation, User $actor, ?string $reason): void
     {
-        $seen = [];
-
-        foreach ([$reservation->requester, $reservation->createdBy] as $person) {
-            if (! $person instanceof User || isset($seen[$person->id])) {
-                continue;
-            }
-            $seen[$person->id] = true;
-            NotificationRecipients::notifyOther(
-                $person,
-                new ReservationDecision($reservation, $actor, (string) ($reason ?? '')),
-                $actor
-            );
-        }
+        NotificationRecipients::notifyPeople(
+            [$reservation->requester, $reservation->createdBy],
+            new ReservationDecision($reservation, $actor, (string) ($reason ?? '')),
+            $actor
+        );
     }
 
     public function completePastApprovedReservations(): int
