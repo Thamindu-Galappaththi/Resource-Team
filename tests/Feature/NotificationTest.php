@@ -303,7 +303,9 @@ class NotificationTest extends TestCase
             'comment' => 'Looks good',
         ])->assertRedirect();
 
-        Notification::assertSentTo($requester, ReservationDecision::class);
+        Notification::assertSentTo($requester, ReservationDecision::class, function (ReservationDecision $notification) use ($requester) {
+            return $notification->toArray($requester)['icon'] === 'ti-circle-check';
+        });
         Notification::assertNotSentTo($approver, ReservationDecision::class);
     }
 

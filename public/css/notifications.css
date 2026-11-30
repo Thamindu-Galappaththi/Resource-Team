@@ -200,10 +200,17 @@
     width: 36px;
     height: 36px;
     place-items: center;
+    overflow: hidden;
     border-radius: 50%;
     background: #d9eef5;
-    color: #1683a3;
+    color: #0f6f8a;
     font-size: 18px;
+}
+
+.nb-icon .ti {
+    display: block;
+    line-height: 1;
+    color: inherit;
 }
 
 .nb-copy {

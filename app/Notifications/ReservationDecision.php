@@ -30,7 +30,7 @@ class ReservationDecision extends Notification
             'reservation_type' => $this->reservation->type,
             'approver' => $this->approver->name,
             'comment' => $this->comment,
-            'icon' => $status === ReservationStatus::REJECTED ? 'ti-calendar-x' : 'ti-calendar-check',
+            'icon' => $status === ReservationStatus::REJECTED ? 'ti-calendar-off' : 'ti-circle-check',
             'title' => 'Reservation '.$status->label(),
             'url' => $this->reservation->destinationUrl(),
             'message' => 'Reservation '.$this->reservation->reference.' is '.$status->label().'.',
