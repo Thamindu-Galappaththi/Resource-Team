@@ -227,6 +227,10 @@ class Reservation extends Model
             return $query->whereRaw('1 = 0');
         }
 
+        if ($user->hidesHostelReservations()) {
+            $query->where('type', '!=', ReservationType::HOSTEL->value);
+        }
+
         if ($user->hasPermission('approvals.index')
             || $user->hasRole('developer', 'super_admin', 'admin', 'coordinator', 'management')) {
             return $query;

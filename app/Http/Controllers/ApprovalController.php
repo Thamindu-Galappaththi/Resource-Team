@@ -484,7 +484,7 @@ class ApprovalController extends Controller
             ->whereNull('approval_archived_at')
             ->where('special_approval', false);
 
-        if ($this->hidesHostelApprovals($user)) {
+        if ($user->hidesHostelReservations()) {
             $query->where('type', '!=', ReservationType::HOSTEL->value);
         }
 
@@ -496,14 +496,9 @@ class ApprovalController extends Controller
         $hostelCategory = (string) config('hostel.category_name');
 
         return ResourceCategory::query()
-            ->when($this->hidesHostelApprovals($user), fn ($query) => $query->where('name', '!=', $hostelCategory))
+            ->when($user->hidesHostelReservations(), fn ($query) => $query->where('name', '!=', $hostelCategory))
             ->orderBy('name')
             ->get();
-    }
-
-    private function hidesHostelApprovals(User $user): bool
-    {
-        return $user->hasRole('resource_owner') && ! $user->hasPermission('hostel.manage');
     }
 
     private function authorizeApprover(User $user): void

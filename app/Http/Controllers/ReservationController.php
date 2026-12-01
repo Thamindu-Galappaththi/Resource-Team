@@ -601,6 +601,7 @@ class ReservationController extends Controller
             ->with('type:id,resource_category_id')
             ->orderBy('name_model')
             ->get(['id', 'name_model', 'serial_number', 'location_id', 'resource_type_id']);
+        [$categories, $resources] = $this->excludeHostelCatalog(auth()->user(), $categories, $resources);
 
         return [
             'categories' => $categories,
@@ -753,6 +754,7 @@ class ReservationController extends Controller
                 ->orderBy('name_model')
                 ->get(['id', 'name_model', 'location_id', 'resource_type_id']);
             $locations = Location::query()->forResources()->ordered()->get();
+            [$categories, $resources] = $this->excludeHostelCatalog($user, $categories, $resources);
         }
 
         return [
@@ -791,6 +793,22 @@ class ReservationController extends Controller
         }
 
         return Carbon::now($this->bookings->timezone())->startOfDay();
+    }
+
+    private function excludeHostelCatalog(?User $user, $categories, $resources): array
+    {
+        if (! $user?->hidesHostelReservations()) {
+            return [$categories, $resources];
+        }
+
+        $hostelCategory = (string) config('hostel.category_name');
+        $categories = $categories->filter(fn ($category) => $category->name !== $hostelCategory)->values();
+        $categoryIds = $categories->pluck('id');
+        $resources = $resources
+            ->filter(fn ($resource) => $categoryIds->contains($resource->type?->resource_category_id))
+            ->values();
+
+        return [$categories, $resources];
     }
 
     private function excludeHostelForSlt($query): void

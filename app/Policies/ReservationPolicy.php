@@ -76,6 +76,10 @@ class ReservationPolicy
 
     public function view(User $user, Reservation $reservation): bool
     {
+        if ($reservation->type === \App\Enums\ReservationType::HOSTEL->value && $user->hidesHostelReservations()) {
+            return false;
+        }
+
         if ($user->hasPermission('approvals.index')
             || $user->hasRole('developer', 'coordinator', 'resource_owner', 'management')) {
             return true;

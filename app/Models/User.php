@@ -190,6 +190,11 @@ class User extends Authenticatable
         return $this->roleSlug() === 'slt_employee';
     }
 
+    public function hidesHostelReservations(): bool
+    {
+        return $this->hasRole('resource_owner') && ! $this->hasPermission('hostel.manage');
+    }
+
     /**
      * Microsoft login binds only the signed-in user to the SLT workspace.
      * Other users must keep their own roles so approval notifications still reach
