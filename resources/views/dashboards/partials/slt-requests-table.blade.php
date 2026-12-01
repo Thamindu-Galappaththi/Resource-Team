@@ -26,10 +26,13 @@
                             </td>
                             <td data-label="{{ $columns[2] }}">{{ $item['when'] ?: '—' }}</td>
                             <td data-label="{{ $columns[3] }}">{{ $item['meta'] ?: '—' }}</td>
-                            <td data-label="{{ $columns[4] }}">
+                            <td class="slt-table__status" data-label="{{ $columns[4] }}">
                                 <span class="slt-status slt-status--{{ $item['tone'] }}">{{ $item['status'] }}</span>
                                 @if(!empty($item['note']))
-                                    <p class="slt-status-note" title="{{ $item['note'] }}">{{ \Illuminate\Support\Str::limit($item['note'], 80) }}</p>
+                                    <details class="slt-status-comment">
+                                        <summary>View comment</summary>
+                                        <p>{{ $item['note'] }}</p>
+                                    </details>
                                 @endif
                             </td>
                             <td class="slt-table__action" data-label="Actions">

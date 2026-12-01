@@ -16,7 +16,6 @@
         '' => 'All decisions',
         'approved' => 'Approved',
         'rejected' => 'Rejected',
-        'changes_requested' => 'Changes requested',
     ];
     $selectedStatus = $statusOptions[$filters['status'] ?? ''] ?? 'All decisions';
 @endphp
@@ -169,7 +168,6 @@
                         <textarea class="form-control mb-3 ap-decision-comment" id="ap-decision-comment" name="comment" rows="3" maxlength="2000" required placeholder="Explain the exception or high-level decision"></textarea>
                         <div class="ap-decision-actions">
                             <button class="btn btn-success" name="decision" value="approve"><i class="ti ti-check me-1"></i>Approve override</button>
-                            <button class="btn btn-outline-warning" name="decision" value="request_changes"><i class="ti ti-edit me-1"></i>Request changes</button>
                             <button class="btn btn-outline-danger" name="decision" value="reject"><i class="ti ti-x me-1"></i>Reject</button>
                         </div>
                     </form>
@@ -206,5 +204,5 @@
         payload: @json($payload),
     };
 </script>
-<script src="{{ asset('js/approvals-index.js') }}?v=13"></script>
+<script src="{{ asset('js/approvals-index.js') }}?v=15"></script>
 @endpush

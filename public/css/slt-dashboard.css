@@ -470,13 +470,37 @@ a.slt-card--link {
     color: #9a3412;
 }
 
-.slt-status-note {
-    margin: 0.35rem 0 0;
-    max-width: 16rem;
+.slt-table__status {
+    max-width: 14rem;
+    white-space: normal;
+}
+
+.slt-status-comment {
+    margin: 0.4rem 0 0;
+    max-width: 14rem;
+}
+
+.slt-status-comment summary {
     color: #9a3412;
+    cursor: pointer;
     font-size: 0.75rem;
+    font-weight: 700;
+    list-style: none;
+}
+
+.slt-status-comment summary::-webkit-details-marker {
+    display: none;
+}
+
+.slt-status-comment p {
+    margin: 0.35rem 0 0;
+    color: #7c2d12;
+    font-size: 0.78rem;
     font-weight: 600;
-    line-height: 1.3;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    white-space: pre-wrap;
 }
 
 .slt-status--approved {
@@ -561,9 +585,7 @@ a.slt-card--link {
 }
 
 .slt-table th:nth-child(1),
-.slt-table td:nth-child(1),
-.slt-table th:nth-child(5),
-.slt-table td:nth-child(5) {
+.slt-table td:nth-child(1) {
     white-space: nowrap;
 }
 

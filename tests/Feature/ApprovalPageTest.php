@@ -177,6 +177,7 @@ class ApprovalPageTest extends TestCase
             ->get(route('reservations.mine'))
             ->assertOk()
             ->assertSee('Changes requested')
+            ->assertSee('View comment')
             ->assertSee('Please use the afternoon slot')
             ->assertSee('Update and resubmit');
 
@@ -203,6 +204,28 @@ class ApprovalPageTest extends TestCase
             ->assertOk()
             ->assertJsonPath('summary.pending', 1)
             ->assertJsonPath('summary.waiting', 0);
+    }
+
+    public function test_special_approvals_do_not_support_change_requests(): void
+    {
+        $owner = User::factory()->role('resource_owner')->create();
+        $requester = User::factory()->role('slt_employee')->create();
+        $resource = Resource::factory()->create(['status' => 'active', 'name_model' => 'Hall A']);
+        $reservation = $this->pendingReservation($requester, $resource, 'Executive briefing', special: true);
+
+        $this->actingAs($owner)
+            ->get(route('approvals.special'))
+            ->assertOk()
+            ->assertDontSee('Request changes', false)
+            ->assertDontSee('Waiting on requester', false);
+
+        $this->actingAs($owner)->post(route('approvals.special-decision', $reservation), [
+            'decision' => 'request_changes',
+            'comment' => 'Please attach another letter',
+        ])->assertRedirect(route('approvals.special'))
+            ->assertSessionHasErrors(['decision' => 'Special approvals can only be approved or rejected.']);
+
+        $this->assertSame(ReservationStatus::PENDING_APPROVAL->value, $reservation->fresh()->status);
     }
 
     public function test_resource_owner_does_not_see_hostel_room_approvals(): void

@@ -69,6 +69,11 @@ class ApprovalController extends Controller
     {
         abort_unless($reservation->special_approval, 403);
         abort_unless($request->user()->canSpecialApprove($reservation), 403);
+        if ($request->input('decision') === 'request_changes') {
+            return redirect()->route('approvals.special')->withErrors([
+                'decision' => 'Special approvals can only be approved or rejected.',
+            ]);
+        }
 
         return $this->applyDecision($request, $reservation, true);
     }
@@ -279,6 +284,10 @@ class ApprovalController extends Controller
 
         $history = ReservationStatusHistory::query()
             ->whereJsonContains('context->action', 'special_override')
+            ->whereIn('to_status', [
+                ReservationStatus::APPROVED->value,
+                ReservationStatus::REJECTED->value,
+            ])
             ->whereHas('reservation', function ($query) use ($filters, $user) {
                 $this->applyListFilters(
                     $query->forSpecialApprover($user)->where('special_approval', true),
@@ -299,6 +308,7 @@ class ApprovalController extends Controller
 
                 return $row;
             })->values(),
+            'waiting' => collect(),
             'history' => $history->getCollection()->map(function (ReservationStatusHistory $entry) {
                 $row = $this->present($entry->reservation);
                 $status = ReservationStatus::tryFrom((string) $entry->to_status);
@@ -319,7 +329,6 @@ class ApprovalController extends Controller
                 'history' => $history->total(),
             ],
             'pending_pager' => $this->pagerPayload($pending),
-            'waiting' => collect(),
             'waiting_pager' => [
                 'total' => 0,
                 'from' => null,
