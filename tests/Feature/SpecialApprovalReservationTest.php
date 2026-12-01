@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Enums\ReservationStatus;
-use App\Models\Permission;
 use App\Models\Reservation;
 use App\Models\Resource;
 use App\Models\ResourceCategory;
@@ -54,7 +53,7 @@ class SpecialApprovalReservationTest extends TestCase
         $this->assertTrue($reservation->special_approval);
         $this->assertSame(['approval-letter.pdf', 'email.png'], $reservation->documents->pluck('original_name')->all());
         Notification::assertSentTo($special, NewReservationPending::class);
-        Notification::assertNotSentTo($approver, NewReservationPending::class);
+        Notification::assertSentTo($approver, NewReservationPending::class);
 
         $this->actingAs($approver)->getJson(route('approvals.feed'))
             ->assertOk()
@@ -72,8 +71,7 @@ class SpecialApprovalReservationTest extends TestCase
         $this->actingAs($outsider)->get($document->downloadUrl())->assertForbidden();
 
         $hostelManager = User::factory()->role('hostel_manager')->create();
-        $hostelManager->extraPermissions()->attach(Permission::query()->where('slug', 'approvals.special')->value('id'));
-        $this->actingAs($hostelManager->refresh())->getJson(route('approvals.special.feed'))
+        $this->actingAs($hostelManager)->getJson(route('approvals.special.feed'))
             ->assertOk()
             ->assertJsonPath('summary.special', 0)
             ->assertJsonPath('summary.pending', 0);
@@ -83,6 +81,35 @@ class SpecialApprovalReservationTest extends TestCase
         $this->actingAs($special)
             ->post(route('approvals.special-decision', $reservation), ['decision' => 'approve', 'comment' => 'Exception approved'])
             ->assertRedirect(route('approvals.special'));
+        $this->assertSame(ReservationStatus::APPROVED->value, $reservation->fresh()->status);
+    }
+
+    public function test_resource_owner_can_decide_standard_special_approvals(): void
+    {
+        $creator = User::factory()->role('coordinator')->create();
+        $owner = User::factory()->role('resource_owner')->create();
+        $resource = Resource::factory()->create(['status' => 'active', 'name_model' => 'Mini Auditorium 1']);
+
+        $this->actingAs($creator)->post(route('reservations.store'), $this->payload($resource, [
+            'special_approval' => '1',
+            'special_documents' => [UploadedFile::fake()->create('letter.pdf', 80, 'application/pdf')],
+        ]))->assertRedirect();
+
+        $reservation = Reservation::query()->firstOrFail();
+
+        $this->actingAs($owner)->get(route('approvals.special'))
+            ->assertOk()
+            ->assertSee('Special Approvals');
+        $this->actingAs($owner)->getJson(route('approvals.special.feed'))
+            ->assertOk()
+            ->assertJsonPath('summary.special', 1)
+            ->assertJsonPath('pending.0.reference', $reservation->reference);
+
+        $this->post(route('approvals.special-decision', $reservation), [
+            'decision' => 'approve',
+            'comment' => 'Approved as a special request',
+        ])->assertRedirect(route('approvals.special'));
+
         $this->assertSame(ReservationStatus::APPROVED->value, $reservation->fresh()->status);
     }
 

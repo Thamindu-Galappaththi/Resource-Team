@@ -208,6 +208,7 @@ return [
             'resources.index',
             'resources.calendar',
             'approvals.index',
+            'approvals.special',
         ],
         'slt_employee' => [
             'dashboard',
@@ -245,6 +246,7 @@ return [
             'hostel.index',
             'hostel.create',
             'hostel.manage',
+            'approvals.special',
         ],
     ],
 

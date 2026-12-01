@@ -101,7 +101,12 @@ class NotificationPresenter
                 'search' => $data['user_name'] ?? null,
             ])),
             'ReservationCreated', 'ReservationCancelled', 'ReservationDecision' => self::reservationShowUrl($reservationId, $reservationType, $reference),
-            'NewReservationPending' => self::pendingUrl($reservationId, $reservationType, $reference),
+            'NewReservationPending' => self::pendingUrl(
+                $reservationId,
+                $reservationType,
+                $reference,
+                (bool) ($data['special_approval'] ?? false)
+            ),
             'CanteenReservationCreated', 'NewCanteenReservationPending', 'CanteenReservationStatusUpdated' => $reservationId
                 ? route('canteen.show', $reservationId)
                 : route('canteen.index'),
@@ -126,8 +131,14 @@ class NotificationPresenter
             : route('reservations.show', $id);
     }
 
-    private static function pendingUrl(mixed $id, ?string $type, string $reference): string
+    private static function pendingUrl(mixed $id, ?string $type, string $reference, bool $special = false): string
     {
+        if ($special) {
+            return $reference !== ''
+                ? route('approvals.special', ['search' => $reference])
+                : route('approvals.special');
+        }
+
         if (self::isHostel($type, $reference)) {
             return $id ? route('hostel.show', $id) : route('hostel.index');
         }

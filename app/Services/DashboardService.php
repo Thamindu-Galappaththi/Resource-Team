@@ -290,6 +290,7 @@ class DashboardService
     {
         $pendingQuery = Reservation::query()
             ->where('status', ReservationStatus::PENDING_APPROVAL->value)
+            ->where('special_approval', false)
             ->where('type', '!=', ReservationType::HOSTEL->value);
         $pending = (clone $pendingQuery)->count();
         $weekSheet = app(ReservationWeekSheetService::class)->payload(null, $user);
@@ -304,6 +305,7 @@ class DashboardService
             ],
             'actions' => $this->actions($user, [
                 ['Approvals', 'ti ti-clipboard-check', 'approvals.index', 'approvals.index', 'primary'],
+                ['Special approvals', 'ti ti-shield-lock', 'approvals.special', 'approvals.special', 'outline'],
                 ['Resources', 'ti ti-building', 'resources.index', 'resources.index', 'outline'],
                 ['Resource calendar', 'ti ti-calendar', 'resources.calendar', 'resources.calendar', 'outline'],
                 ['Reservations', 'ti ti-list', 'reservations.index', 'reservations.index', 'outline'],
@@ -504,7 +506,10 @@ class DashboardService
             ->where('ends_at', '>', now())
             ->whereHas('resource', fn (Builder $query) => $query->hostelRooms())
             ->sum('quantity'));
-        $pending = (clone $hostel)->where('status', ReservationStatus::PENDING_APPROVAL->value)->count();
+        $pending = (clone $hostel)
+            ->where('status', ReservationStatus::PENDING_APPROVAL->value)
+            ->where('special_approval', false)
+            ->count();
         $checkIns = HostelStayDetail::query()
             ->whereDate('check_in_at', $today->toDateString())
             ->whereHas('reservation', fn (Builder $query) => $query->whereNotIn('status', [
@@ -522,6 +527,7 @@ class DashboardService
             ],
             'actions' => $this->actions($user, [
                 ['Hostel bookings', 'ti ti-bed', 'hostel.index', 'hostel.index', 'primary'],
+                ['Special approvals', 'ti ti-shield-lock', 'approvals.special', 'approvals.special', 'outline'],
                 ['Create hostel reservation', 'ti ti-plus', 'hostel.create', 'hostel.create', 'outline'],
                 ['Today\'s guest list (PDF)', 'ti ti-download', 'hostel.manage', 'hostel.gate-list', 'outline'],
                 ['Calendar', 'ti ti-calendar', 'reservations.calendar', 'reservations.calendar', 'outline'],
@@ -530,7 +536,10 @@ class DashboardService
             'breakdown' => $this->statusBreakdown((clone $hostel), 'Stay status'),
             'queue' => $this->reservationList(
                 $user,
-                (clone $hostel)->where('status', ReservationStatus::PENDING_APPROVAL->value)->latest('id'),
+                (clone $hostel)
+                    ->where('status', ReservationStatus::PENDING_APPROVAL->value)
+                    ->where('special_approval', false)
+                    ->latest('id'),
                 'Pending hostel requests',
                 'No pending hostel bookings.',
                 true

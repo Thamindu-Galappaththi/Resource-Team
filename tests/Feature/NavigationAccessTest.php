@@ -60,12 +60,12 @@ class NavigationAccessTest extends TestCase
         $this->actingAs($user)->get(route('hostel.index'))->assertForbidden();
     }
 
-    public function test_resource_owner_can_open_approvals_but_not_special_overrides(): void
+    public function test_resource_owner_can_open_approvals_and_special_approvals(): void
     {
         $user = User::factory()->role('resource_owner')->create();
 
         $this->actingAs($user)->get(route('approvals.index'))->assertOk();
-        $this->actingAs($user)->get(route('approvals.special'))->assertForbidden();
+        $this->actingAs($user)->get(route('approvals.special'))->assertOk();
         $this->actingAs($user)->get(route('resources.create'))->assertOk();
     }
 
@@ -76,6 +76,8 @@ class NavigationAccessTest extends TestCase
         $this->actingAs($user)->get(route('hostel.index'))->assertOk();
         $this->actingAs($user)->get(route('hostel.create'))->assertOk();
         $this->actingAs($user)->get(route('reservations.calendar'))->assertOk();
+        $this->actingAs($user)->get(route('approvals.special'))->assertOk();
+        $this->actingAs($user)->get(route('approvals.index'))->assertForbidden();
     }
 
     public function test_management_can_open_reports_and_payments_only(): void

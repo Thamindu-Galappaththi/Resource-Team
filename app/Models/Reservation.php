@@ -175,6 +175,10 @@ class Reservation extends Model
 
     public function destinationUrl(bool $forApprover = false): string
     {
+        if ($forApprover && $this->special_approval) {
+            return route('approvals.special', ['search' => $this->reference]);
+        }
+
         if ($this->type === ReservationType::HOSTEL->value) {
             return route('hostel.show', $this);
         }
