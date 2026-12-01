@@ -69,12 +69,12 @@ class NavigationAccessTest extends TestCase
         $this->actingAs($user)->get(route('resources.create'))->assertOk();
     }
 
-    public function test_hostel_manager_can_view_hostel_list_but_cannot_create(): void
+    public function test_hostel_manager_can_view_hostel_list_and_create(): void
     {
         $user = User::factory()->role('hostel_manager')->create();
 
         $this->actingAs($user)->get(route('hostel.index'))->assertOk();
-        $this->actingAs($user)->get(route('hostel.create'))->assertForbidden();
+        $this->actingAs($user)->get(route('hostel.create'))->assertOk();
         $this->actingAs($user)->get(route('reservations.calendar'))->assertOk();
     }
 

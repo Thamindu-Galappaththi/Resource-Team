@@ -522,6 +522,7 @@ class DashboardService
             ],
             'actions' => $this->actions($user, [
                 ['Hostel bookings', 'ti ti-bed', 'hostel.index', 'hostel.index', 'primary'],
+                ['Create hostel reservation', 'ti ti-plus', 'hostel.create', 'hostel.create', 'outline'],
                 ['Today\'s guest list (PDF)', 'ti ti-download', 'hostel.manage', 'hostel.gate-list', 'outline'],
                 ['Calendar', 'ti ti-calendar', 'reservations.calendar', 'reservations.calendar', 'outline'],
             ]),

@@ -243,6 +243,7 @@ return [
             'dashboard',
             'reservations.calendar',
             'hostel.index',
+            'hostel.create',
             'hostel.manage',
         ],
     ],

@@ -430,7 +430,7 @@ class RoleFunctionAccessTest extends TestCase
             ->assertForbidden();
         $this->actingAs(User::factory()->role('hostel_manager')->create())
             ->get(route('hostel.create'))
-            ->assertForbidden();
+            ->assertOk();
         $this->actingAs(User::factory()->role('coordinator')->create())
             ->get(route('hostel.create'))
             ->assertOk();

@@ -350,11 +350,11 @@ class HostelReservationTest extends TestCase
         $this->assertTrue($reservation->statusHistory()->whereJsonContains('context->action', 'special_override')->exists());
     }
 
-    public function test_hostel_manager_cannot_create_but_can_view_and_cancel(): void
+    public function test_hostel_manager_can_create_view_and_cancel(): void
     {
         $coordinator = User::factory()->role('coordinator')->create();
         $manager = User::factory()->role('hostel_manager')->create();
-        $setup = $this->hostelRoom();
+        $setup = $this->hostelRoom(['male' => 4]);
 
         $this->actingAs($coordinator)
             ->post(route('hostel.store'), $this->payload($setup, ['guest_name' => 'Nimal Perera']))
@@ -362,9 +362,11 @@ class HostelReservationTest extends TestCase
 
         $reservation = Reservation::query()->first();
 
-        $this->actingAs($manager)->get(route('hostel.create'))->assertForbidden();
-        $this->actingAs($manager)->post(route('hostel.store'), $this->payload($setup))->assertForbidden();
-        $this->actingAs($manager)->get(route('hostel.index'))->assertOk()->assertSee('Nimal Perera');
+        $this->actingAs($manager)->get(route('hostel.create'))->assertOk();
+        $this->actingAs($manager)
+            ->post(route('hostel.store'), $this->payload($setup, ['guest_name' => 'Manager Guest']))
+            ->assertRedirect();
+        $this->actingAs($manager)->get(route('hostel.index'))->assertOk()->assertSee('Nimal Perera')->assertSee('Manager Guest');
         $this->actingAs($manager)->get(route('hostel.show', $reservation))->assertOk()->assertSee('Nimal Perera');
 
         $this->actingAs($manager)

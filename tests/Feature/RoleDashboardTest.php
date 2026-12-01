@@ -134,6 +134,7 @@ class RoleDashboardTest extends TestCase
             ->assertSee('Check-ins today')
             ->assertSee('Guest wing stay')
             ->assertSee('Hostel bookings')
+            ->assertSee('Create hostel reservation')
             ->assertSee('Today\'s guest list (PDF)')
             ->assertSee('Guest list PDF')
             ->assertDontSee('New reservation');
