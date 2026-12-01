@@ -640,6 +640,7 @@ class ReservationController extends Controller
             'status' => $reservation->status,
             'status_label' => $reservation->statusEnum()->label(),
             'status_badge' => $reservation->statusEnum()->badgeClass(),
+            'special_approval' => (bool) $reservation->special_approval,
             'cancellation_reason' => $reservation->cancellation_reason,
             'can_view' => $user?->can('view', $reservation) ?? false,
             'can_cancel' => $user?->can('cancel', $reservation) ?? false,

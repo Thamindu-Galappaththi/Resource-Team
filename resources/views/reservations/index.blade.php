@@ -174,5 +174,5 @@ window.RSVIndex = {
     filterCatalog: @json($filterCatalog),
 };
 </script>
-<script src="{{ asset('js/reservation-index.js') }}?v=12"></script>
+<script src="{{ asset('js/reservation-index.js') }}?v=13"></script>
 @endpush

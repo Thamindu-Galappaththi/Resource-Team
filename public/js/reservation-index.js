@@ -21,6 +21,14 @@
         }[char]));
     }
 
+    function statusBadges(row) {
+        let html = `<span class="badge ${escapeHtml(row.status_badge)}">${escapeHtml(row.status_label)}</span>`;
+        if (row.special_approval && row.status === 'pending_approval') {
+            html += `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle d-block mt-1" title="Decided in Special approvals"><i class="ti ti-shield-lock me-1"></i>Special approval</span>`;
+        }
+        return html;
+    }
+
     function headers() {
         return {
             Accept: 'application/json',
@@ -143,7 +151,7 @@
             <td class="rsv-hide-md" data-label="Requester">${escapeHtml(row.requester)}</td>
             <td class="text-nowrap" data-label="Schedule"><div>${escapeHtml(row.date)}</div><div class="small text-muted">${escapeHtml(row.time)}</div></td>
             <td class="rsv-hide-md" data-label="Location">${escapeHtml(row.location)}</td>
-            <td data-label="Status"><span class="badge ${escapeHtml(row.status_badge)}">${escapeHtml(row.status_label)}</span></td>
+            <td data-label="Status">${statusBadges(row)}</td>
             <td class="text-end text-nowrap rsv-actions" data-label="Actions">${actionButtons(row)}</td>
         </tr>`).join('');
         root.innerHTML = `<div class="table-responsive">
@@ -228,6 +236,9 @@
         const badge = document.getElementById('rsv-view-badge');
         badge.className = `badge ${row.status_badge}`;
         badge.textContent = row.status_label;
+        if (row.special_approval && row.status === 'pending_approval') {
+            badge.textContent = `${row.status_label} · Special approval`;
+        }
         const booked = row.items || [];
         const showOwner = booked.some((item) => Boolean(item.owner));
         const items = booked.length
