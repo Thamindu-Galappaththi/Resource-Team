@@ -24,7 +24,7 @@ class SltEmployeeRequestController extends Controller
                     ->orWhere('created_by_user_id', $user->id);
             })
             ->whereNotIn('type', [ReservationType::HOSTEL->value, ReservationType::CANTEEN->value])
-            ->latest('reservation_date')
+            ->latest('created_at')
             ->latest('id')
             ->paginate(10)
             ->appends($request->except('partial'));
@@ -68,7 +68,7 @@ class SltEmployeeRequestController extends Controller
                     ->orWhere('created_by_user_id', $user->id);
             })
             ->where('type', ReservationType::HOSTEL->value)
-            ->latest('reservation_date')
+            ->latest('created_at')
             ->latest('id')
             ->paginate(10)
             ->appends($request->except('partial'));
