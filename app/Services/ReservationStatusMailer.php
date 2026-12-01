@@ -11,6 +11,7 @@ use App\Models\Reservation;
 use App\Models\User;
 use App\Notifications\ReservationUpdateMail;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -103,18 +104,26 @@ class ReservationStatusMailer
     {
         $reservation->loadMissing(['items', 'location', 'hostelStay']);
         $status = $reservation->statusEnum();
-        $kind = $reservation->type === ReservationType::HOSTEL->value ? 'Hostel' : 'Resource';
-        $when = $reservation->reservation_date?->timezone($this->timezone())->format('d M Y');
-        $time = $this->clock($reservation->start_time).' – '.$this->clock($reservation->end_time);
-        $resources = $reservation->type === ReservationType::HOSTEL->value
+        $isHostel = $reservation->type === ReservationType::HOSTEL->value;
+        $kind = $isHostel ? 'Hostel' : 'Resource';
+        $resources = $isHostel
             ? $reservation->bedAllocationLabel()
             : $reservation->items->pluck('resource_name_snapshot')->filter()->unique()->implode(', ');
 
+        $schedule = $isHostel
+            ? [
+                'Check-in' => $this->stayStamp($reservation->hostelStay?->check_in_at),
+                'Check-out' => $this->stayStamp($reservation->hostelStay?->check_out_at),
+            ]
+            : [
+                'Date' => $reservation->reservation_date?->timezone($this->timezone())->format('d M Y'),
+                'Time' => $this->clock($reservation->start_time).' – '.$this->clock($reservation->end_time),
+            ];
+
         $details = array_filter([
             'Reference' => $reservation->reference,
-            'Date' => $when,
-            'Time' => $time,
-            $kind === 'Hostel' ? 'Stay' : 'Resource' => $resources !== '' ? $resources : null,
+            ...$schedule,
+            $isHostel ? 'Stay' : 'Resource' => $resources !== '' ? $resources : null,
             'Location' => $reservation->location?->name,
             'Purpose' => $reservation->purpose ?: $reservation->title,
         ]);
@@ -232,6 +241,15 @@ class ReservationStatusMailer
         }
 
         return $reason;
+    }
+
+    private function stayStamp(mixed $value): ?string
+    {
+        if (! $value instanceof \DateTimeInterface) {
+            return null;
+        }
+
+        return Carbon::parse($value)->timezone($this->timezone())->format('d M Y H:i');
     }
 
     private function clock(mixed $value): string
