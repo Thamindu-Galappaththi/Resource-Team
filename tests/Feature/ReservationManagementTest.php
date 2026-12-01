@@ -305,6 +305,51 @@ class ReservationManagementTest extends TestCase
         $this->assertNotSame('Cancelled', $pendingRow['items'][0]['status']);
     }
 
+    public function test_existing_reservations_feed_marks_special_approval_for_resource_owners(): void
+    {
+        $owner = User::factory()->role('resource_owner')->create();
+        $requester = User::factory()->role('slt_employee')->create();
+        $resource = Resource::factory()->create(['status' => 'active', 'name_model' => 'Mini Auditorium 1']);
+
+        $special = Reservation::factory()->create([
+            'requester_id' => $requester->id,
+            'created_by_user_id' => $requester->id,
+            'status' => ReservationStatus::PENDING_APPROVAL->value,
+            'purpose' => 'Holiday chip calendar test',
+            'special_approval' => true,
+        ]);
+        ReservationItem::factory()->create([
+            'reservation_id' => $special->id,
+            'resource_id' => $resource->id,
+            'resource_name_snapshot' => 'Mini Auditorium 1',
+        ]);
+
+        $normal = Reservation::factory()->create([
+            'requester_id' => $requester->id,
+            'created_by_user_id' => $requester->id,
+            'status' => ReservationStatus::PENDING_APPROVAL->value,
+            'purpose' => 'Hands-on training',
+            'special_approval' => false,
+        ]);
+        ReservationItem::factory()->create([
+            'reservation_id' => $normal->id,
+            'resource_id' => $resource->id,
+            'resource_name_snapshot' => 'Mini Auditorium 1',
+        ]);
+
+        $payload = $this->actingAs($owner)
+            ->getJson(route('reservations.feed'))
+            ->assertOk()
+            ->json('reservations');
+
+        $specialRow = collect($payload)->firstWhere('id', $special->id);
+        $normalRow = collect($payload)->firstWhere('id', $normal->id);
+
+        $this->assertTrue($specialRow['special_approval']);
+        $this->assertSame('pending_approval', $specialRow['status']);
+        $this->assertFalse($normalRow['special_approval']);
+    }
+
     public function test_existing_reservations_feed_includes_resource_owner_only_when_set(): void
     {
         $admin = User::factory()->role('admin')->create();

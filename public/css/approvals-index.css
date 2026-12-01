@@ -22,9 +22,13 @@
 }
 .ap-page .rsv-stat-number { font-size: 1.45rem; }
 .ap-page .ap-stats:has(> .rsv-stat:nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ap-page .ap-stats:has(> .rsv-stat:nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 992px) {
+    .ap-page .ap-stats:has(> .rsv-stat:nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 @media (max-width: 575.98px) {
     .ap-page .ap-stats:has(> .rsv-stat:nth-child(3)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .ap-page .ap-stats > .rsv-stat:nth-child(3) { grid-column: 1 / -1; }
+    .ap-page .ap-stats > .rsv-stat:nth-child(3) { grid-column: auto; }
 }
 .ap-page .ap-special-badge {
     display: inline-flex;

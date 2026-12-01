@@ -6,8 +6,10 @@ use App\Enums\CanteenReservationStatus;
 use App\Enums\ReservationStatus;
 use App\Enums\ReservationType;
 use App\Models\CanteenReservation;
+use App\Models\HostelStayDetail;
 use App\Models\Reservation;
 use App\Models\User;
+use App\Services\DashboardService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -134,9 +136,56 @@ class RoleDashboardTest extends TestCase
             ->assertSee('Check-ins today')
             ->assertSee('Guest wing stay')
             ->assertSee('Hostel bookings')
+            ->assertSee('Special approvals')
+            ->assertSee('Create hostel reservation')
             ->assertSee('Today\'s guest list (PDF)')
             ->assertSee('Guest list PDF')
             ->assertDontSee('New reservation');
+    }
+
+    public function test_hostel_manager_check_ins_today_counts_colombo_arrivals_only(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-01 10:00:00', 'Asia/Colombo'));
+        $manager = User::factory()->role('hostel_manager')->create();
+        $tz = 'Asia/Colombo';
+
+        $arrivesToday = Reservation::factory()->create([
+            'type' => ReservationType::HOSTEL->value,
+            'status' => ReservationStatus::APPROVED->value,
+            'title' => 'Arrives today',
+        ]);
+        HostelStayDetail::factory()->create([
+            'reservation_id' => $arrivesToday->id,
+            'check_in_at' => Carbon::parse('2026-12-01 14:00:00', $tz)->utc(),
+            'check_out_at' => Carbon::parse('2026-12-03 10:30:00', $tz)->utc(),
+        ]);
+
+        $arrivesTomorrowUtcLooksLikeToday = Reservation::factory()->create([
+            'type' => ReservationType::HOSTEL->value,
+            'status' => ReservationStatus::APPROVED->value,
+            'title' => 'Arrives tomorrow morning',
+        ]);
+        HostelStayDetail::factory()->create([
+            'reservation_id' => $arrivesTomorrowUtcLooksLikeToday->id,
+            'check_in_at' => Carbon::parse('2026-12-02 00:30:00', $tz)->utc(),
+            'check_out_at' => Carbon::parse('2026-12-04 10:30:00', $tz)->utc(),
+        ]);
+
+        $pendingToday = Reservation::factory()->create([
+            'type' => ReservationType::HOSTEL->value,
+            'status' => ReservationStatus::PENDING_APPROVAL->value,
+            'title' => 'Pending arrival today',
+        ]);
+        HostelStayDetail::factory()->create([
+            'reservation_id' => $pendingToday->id,
+            'check_in_at' => Carbon::parse('2026-12-01 09:00:00', $tz)->utc(),
+            'check_out_at' => Carbon::parse('2026-12-02 10:30:00', $tz)->utc(),
+        ]);
+
+        $kpis = app(DashboardService::class)->for($manager)['kpis'];
+        $checkIns = collect($kpis)->firstWhere('label', 'Check-ins today');
+
+        $this->assertSame(1, $checkIns['value']);
     }
 
     public function test_canteen_dashboard_shows_order_volume(): void

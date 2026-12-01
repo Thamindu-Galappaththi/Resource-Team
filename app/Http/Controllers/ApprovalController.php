@@ -69,6 +69,11 @@ class ApprovalController extends Controller
     {
         abort_unless($reservation->special_approval, 403);
         abort_unless($request->user()->canSpecialApprove($reservation), 403);
+        if ($request->input('decision') === 'request_changes' && ! $this->allowsSpecialChangeRequests($request->user())) {
+            return redirect()->route('approvals.special')->withErrors([
+                'decision' => 'Hostel reservations can only be approved or rejected.',
+            ]);
+        }
 
         return $this->applyDecision($request, $reservation, true);
     }
@@ -247,6 +252,7 @@ class ApprovalController extends Controller
             'filters' => $payload['filters'],
             'hasFilters' => $payload['meta']['has_filters'],
             'canDecide' => $request->user()->hasPermission('approvals.special'),
+            'canRequestChanges' => $this->allowsSpecialChangeRequests($request->user()),
         ];
     }
 
@@ -258,6 +264,8 @@ class ApprovalController extends Controller
         $relations = ['requester', 'location', 'items.resource.type.category', 'statusHistory.actor', 'documents'];
 
         $user = $request->user();
+        $allowsChangeRequests = $this->allowsSpecialChangeRequests($user);
+        $statusFilter = $filters['status'] ?? null;
         $pendingQuery = $this->applyListFilters(
             Reservation::query()
                 ->forSpecialApprover($user)
@@ -277,8 +285,35 @@ class ApprovalController extends Controller
             ->withQueryString()
             ->setPath(route('approvals.special'));
 
+        $waiting = $this->applyListFilters(
+            Reservation::query()
+                ->forSpecialApprover($user)
+                ->where('special_approval', true)
+                ->whereNull('approval_archived_at')
+                ->where('status', ReservationStatus::CHANGES_REQUESTED->value),
+            $filters,
+            withStatus: false,
+        )
+            ->when(
+                ! $allowsChangeRequests || (filled($statusFilter) && $statusFilter !== ReservationStatus::CHANGES_REQUESTED->value),
+                fn ($query) => $query->whereRaw('1 = 0')
+            )
+            ->with($relations)
+            ->latest('updated_at')
+            ->paginate(10, ['*'], 'waiting_page')
+            ->withQueryString()
+            ->setPath(route('approvals.special'));
+
         $history = ReservationStatusHistory::query()
             ->whereJsonContains('context->action', 'special_override')
+            ->whereIn('to_status', [
+                ReservationStatus::APPROVED->value,
+                ReservationStatus::REJECTED->value,
+            ])
+            ->when(
+                $statusFilter === ReservationStatus::CHANGES_REQUESTED->value,
+                fn ($query) => $query->whereRaw('1 = 0')
+            )
             ->whereHas('reservation', function ($query) use ($filters, $user) {
                 $this->applyListFilters(
                     $query->forSpecialApprover($user)->where('special_approval', true),
@@ -299,6 +334,12 @@ class ApprovalController extends Controller
 
                 return $row;
             })->values(),
+            'waiting' => $waiting->getCollection()->map(function (Reservation $reservation) {
+                $row = $this->present($reservation);
+                $row['decision_url'] = route('approvals.special-decision', $reservation);
+
+                return $row;
+            })->values(),
             'history' => $history->getCollection()->map(function (ReservationStatusHistory $entry) {
                 $row = $this->present($entry->reservation);
                 $status = ReservationStatus::tryFrom((string) $entry->to_status);
@@ -314,17 +355,25 @@ class ApprovalController extends Controller
             })->values(),
             'summary' => [
                 'pending' => $pending->total(),
+                'waiting' => $waiting->total(),
                 'special' => $specialRequests,
                 'history' => $history->total(),
             ],
             'pending_pager' => $this->pagerPayload($pending),
+            'waiting_pager' => $this->pagerPayload($waiting),
             'history_pager' => $this->pagerPayload($history),
             'filters' => $filters,
             'meta' => [
                 'has_filters' => collect($filters)->contains(fn ($value) => filled($value)),
             ],
             'can_decide' => $request->user()->hasPermission('approvals.special'),
+            'can_request_changes' => $allowsChangeRequests,
         ];
+    }
+
+    private function allowsSpecialChangeRequests(User $user): bool
+    {
+        return $user->specialApprovalScope() !== 'hostel';
     }
 
     private function listFilters(Request $request): array
@@ -352,6 +401,8 @@ class ApprovalController extends Controller
         $base = $this->visibleQuery($user);
         $relations = ['requester', 'location', 'items.resource.type.category', 'statusHistory.actor', 'documents'];
 
+        $statusFilter = $filters['status'] ?? null;
+
         $pending = $this->applyListFilters(
             (clone $base)->where('status', ReservationStatus::PENDING_APPROVAL->value),
             $filters,
@@ -364,15 +415,33 @@ class ApprovalController extends Controller
             ->withQueryString()
             ->setPath(route('approvals.index'));
 
+        $waiting = $this->applyListFilters(
+            (clone $base)->where('status', ReservationStatus::CHANGES_REQUESTED->value),
+            $filters,
+            withStatus: false,
+        )
+            ->when(
+                filled($statusFilter) && $statusFilter !== ReservationStatus::CHANGES_REQUESTED->value,
+                fn ($query) => $query->whereRaw('1 = 0')
+            )
+            ->with($relations)
+            ->latest('updated_at')
+            ->paginate(10, ['*'], 'waiting_page')
+            ->withQueryString()
+            ->setPath(route('approvals.index'));
+
         $history = $this->applyListFilters(
             (clone $base)->whereIn('status', [
                 ReservationStatus::APPROVED->value,
                 ReservationStatus::REJECTED->value,
-                ReservationStatus::CHANGES_REQUESTED->value,
             ]),
             $filters,
             withStatus: true,
         )
+            ->when(
+                $statusFilter === ReservationStatus::CHANGES_REQUESTED->value,
+                fn ($query) => $query->whereRaw('1 = 0')
+            )
             ->with($relations)
             ->latest('updated_at')
             ->paginate(10, ['*'], 'history_page')
@@ -381,12 +450,15 @@ class ApprovalController extends Controller
 
         return [
             'pending' => $pending->getCollection()->map(fn (Reservation $reservation) => $this->present($reservation))->values(),
+            'waiting' => $waiting->getCollection()->map(fn (Reservation $reservation) => $this->present($reservation))->values(),
             'history' => $history->getCollection()->map(fn (Reservation $reservation) => $this->present($reservation))->values(),
             'summary' => [
                 'pending' => $pending->total(),
+                'waiting' => $waiting->total(),
                 'history' => $history->total(),
             ],
             'pending_pager' => $this->pagerPayload($pending),
+            'waiting_pager' => $this->pagerPayload($waiting),
             'history_pager' => $this->pagerPayload($history),
             'filters' => $filters,
             'meta' => [
@@ -421,6 +493,7 @@ class ApprovalController extends Controller
             'status_badge' => $status->badgeClass(),
             'submitted' => $reservation->submitted_at?->timezone(config('reservations.display_timezone', 'Asia/Colombo'))->format('d M Y, H:i') ?? '—',
             'comment' => $latest?->reason,
+            'change_comment' => $reservation->latestChangeRequestComment(),
             'lecturer' => $reservation->lecturer_name,
             'special' => (bool) $reservation->special_approval,
             'documents' => $reservation->documents->map(fn ($document) => [
@@ -484,7 +557,7 @@ class ApprovalController extends Controller
             ->whereNull('approval_archived_at')
             ->where('special_approval', false);
 
-        if ($this->hidesHostelApprovals($user)) {
+        if ($user->hidesHostelReservations()) {
             $query->where('type', '!=', ReservationType::HOSTEL->value);
         }
 
@@ -496,14 +569,9 @@ class ApprovalController extends Controller
         $hostelCategory = (string) config('hostel.category_name');
 
         return ResourceCategory::query()
-            ->when($this->hidesHostelApprovals($user), fn ($query) => $query->where('name', '!=', $hostelCategory))
+            ->when($user->hidesHostelReservations(), fn ($query) => $query->where('name', '!=', $hostelCategory))
             ->orderBy('name')
             ->get();
-    }
-
-    private function hidesHostelApprovals(User $user): bool
-    {
-        return $user->hasRole('resource_owner') && ! $user->hasPermission('hostel.manage');
     }
 
     private function authorizeApprover(User $user): void

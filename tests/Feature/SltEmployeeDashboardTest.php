@@ -60,6 +60,60 @@ class SltEmployeeDashboardTest extends TestCase
             ->assertDontSee('Should stay on hostel list');
     }
 
+    public function test_my_requests_show_newest_created_first(): void
+    {
+        $employee = User::factory()->role('slt_employee')->create();
+
+        Reservation::factory()->create([
+            'requester_id' => $employee->id,
+            'title' => 'Older hall booking',
+            'reservation_date' => now()->addDays(10)->toDateString(),
+            'created_at' => now()->subDay(),
+        ]);
+        Reservation::factory()->create([
+            'requester_id' => $employee->id,
+            'title' => 'Newer hall booking',
+            'reservation_date' => now()->addDay()->toDateString(),
+            'created_at' => now(),
+        ]);
+        Reservation::factory()->create([
+            'requester_id' => $employee->id,
+            'type' => ReservationType::HOSTEL->value,
+            'title' => 'Older hostel stay',
+            'reservation_date' => now()->addDays(10)->toDateString(),
+            'created_at' => now()->subDay(),
+        ]);
+        Reservation::factory()->create([
+            'requester_id' => $employee->id,
+            'type' => ReservationType::HOSTEL->value,
+            'title' => 'Newer hostel stay',
+            'reservation_date' => now()->addDay()->toDateString(),
+            'created_at' => now(),
+        ]);
+
+        $resourceHtml = $this->actingAs($employee)
+            ->get(route('reservations.mine'))
+            ->assertOk()
+            ->assertSee('Newer hall booking')
+            ->assertSee('Older hall booking')
+            ->getContent();
+        $this->assertLessThan(
+            strpos($resourceHtml, 'Older hall booking'),
+            strpos($resourceHtml, 'Newer hall booking')
+        );
+
+        $hostelHtml = $this->actingAs($employee)
+            ->get(route('hostel.mine'))
+            ->assertOk()
+            ->assertSee('Newer hostel stay')
+            ->assertSee('Older hostel stay')
+            ->getContent();
+        $this->assertLessThan(
+            strpos($hostelHtml, 'Older hostel stay'),
+            strpos($hostelHtml, 'Newer hostel stay')
+        );
+    }
+
     public function test_hostel_my_requests_only_lists_own_hostel_bookings(): void
     {
         $employee = User::factory()->role('slt_employee')->create();
@@ -164,9 +218,9 @@ class SltEmployeeDashboardTest extends TestCase
             ->assertSee('Showing 11–12 of 12')
             ->assertSee('id="slt-results"', false)
             ->assertDontSee('My Normal Requests')
-            ->assertSee('Resource booking 11')
-            ->assertSee('Resource booking 12')
-            ->assertDontSee('>Resource booking 1<', false)
+            ->assertSee('Resource booking 1')
+            ->assertSee('Resource booking 2')
+            ->assertDontSee('>Resource booking 12<', false)
             ->assertDontSee('partial=1', false);
 
         $this->actingAs($employee)

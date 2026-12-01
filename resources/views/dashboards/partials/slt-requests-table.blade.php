@@ -26,8 +26,14 @@
                             </td>
                             <td data-label="{{ $columns[2] }}">{{ $item['when'] ?: '—' }}</td>
                             <td data-label="{{ $columns[3] }}">{{ $item['meta'] ?: '—' }}</td>
-                            <td data-label="{{ $columns[4] }}">
+                            <td class="slt-table__status" data-label="{{ $columns[4] }}">
                                 <span class="slt-status slt-status--{{ $item['tone'] }}">{{ $item['status'] }}</span>
+                                @if(!empty($item['note']))
+                                    <details class="slt-status-comment">
+                                        <summary>View comment</summary>
+                                        <p>{{ $item['note'] }}</p>
+                                    </details>
+                                @endif
                             </td>
                             <td class="slt-table__action" data-label="Actions">
                                 <span class="slt-action-group">
@@ -35,7 +41,7 @@
                                         <i class="ti ti-eye"></i>
                                     </a>
                                     @if(!empty($item['edit_href']))
-                                        <a class="slt-icon-btn" href="{{ $item['edit_href'] }}" title="Edit" aria-label="Edit {{ $item['reference'] }}">
+                                        <a class="slt-icon-btn" href="{{ $item['edit_href'] }}" title="{{ $item['edit_label'] ?? 'Edit' }}" aria-label="{{ $item['edit_label'] ?? 'Edit' }} {{ $item['reference'] }}">
                                             <i class="ti ti-pencil"></i>
                                         </a>
                                     @else

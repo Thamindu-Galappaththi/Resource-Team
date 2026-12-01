@@ -18,6 +18,9 @@
         $canHostelCreate = $user->hasPermission('hostel.create');
         $canSltHostelRequests = $isSltEmployee && $user->hasPermission('hostel.index');
         $canHostelStudentRequests = $user->hasPermission('hostel.manage') && ! $isSltEmployee;
+        $showHostelNav = $canHostelIndex || $canHostelCreate || $canSltHostelRequests || $canHostelStudentRequests;
+        $showApprovalsNav = $canApprovals || $canSpecialApprovals;
+        $approvalsAfterHostel = $showHostelNav && $canSpecialApprovals && ! $canApprovals;
         $canCanteenDashboard = $user->hasPermission('canteen.view') && ! $isSltEmployee;
         $canCanteenCreate = $user->hasPermission('canteen.create');
         $canCanteenMenus = $user->hasPermission('canteen.manage') && ! $isSltEmployee;
@@ -228,7 +231,7 @@
                 @endif
             @endif
 
-            @if($canApprovals || $canSpecialApprovals)
+            @if($showApprovalsNav && ! $approvalsAfterHostel)
                 <li class="nav-small-cap">
                     <span class="nav-small-cap-text">APPROVALS</span>
                 </li>
@@ -252,7 +255,7 @@
                 @endif
             @endif
 
-            @if($canHostelIndex || $canHostelCreate || $canSltHostelRequests || $canHostelStudentRequests)
+            @if($showHostelNav)
                 <li class="nav-small-cap">
                     <span class="nav-small-cap-text">HOSTEL</span>
                 </li>
@@ -292,6 +295,18 @@
                         </a>
                     </li>
                 @endif
+            @endif
+
+            @if($showApprovalsNav && $approvalsAfterHostel)
+                <li class="nav-small-cap">
+                    <span class="nav-small-cap-text">APPROVALS</span>
+                </li>
+                <li class="sidebar-item">
+                    <a class="sidebar-link {{ request()->routeIs('approvals.special') ? 'active' : '' }}" href="{{ route('approvals.special') }}">
+                        <span><i class="ti ti-check"></i></span>
+                        <span class="hide-menu">Special Approvals</span>
+                    </a>
+                </li>
             @endif
 
             @if($canCanteenDashboard || $canCanteenCreate || $canCanteenIndex || $canSltCanteenRequests)

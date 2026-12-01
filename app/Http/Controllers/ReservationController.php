@@ -119,7 +119,7 @@ class ReservationController extends Controller
         $this->authorize('update', $reservation);
         abort_unless($reservation->canBeEdited(), 403);
 
-        $reservation->load(['items.resource.type', 'documents']);
+        $reservation->load(['items.resource.type', 'documents', 'statusHistory']);
         $primary = $reservation->items->first()?->resource;
         $lookups = $this->formLookups($request);
 
@@ -152,6 +152,8 @@ class ReservationController extends Controller
         $this->authorize('update', $reservation);
         abort_unless($reservation->canBeEdited(), 403);
 
+        $resubmitting = $reservation->needsRequesterChanges();
+
         try {
             $reservation = $this->bookings->updatePending($reservation, $request->validated(), $request->user());
         } catch (ReservationConflictException $exception) {
@@ -164,9 +166,15 @@ class ReservationController extends Controller
 
         $documents->attach($reservation, $request->file('special_documents'), $request->user());
 
+        $route = $request->user()?->usesSltEmployeeWorkspace()
+            ? 'reservations.mine'
+            : 'reservations.show';
+
         return redirect()
-            ->route('reservations.show', $reservation)
-            ->with('success', 'Reservation updated successfully.');
+            ->route($route, $route === 'reservations.show' ? $reservation : [])
+            ->with('success', $resubmitting
+                ? 'Request updated and sent back for approval.'
+                : 'Reservation updated successfully.');
     }
 
     public function cancel(CancelReservationRequest $request, Reservation $reservation): RedirectResponse|JsonResponse
@@ -601,6 +609,7 @@ class ReservationController extends Controller
             ->with('type:id,resource_category_id')
             ->orderBy('name_model')
             ->get(['id', 'name_model', 'serial_number', 'location_id', 'resource_type_id']);
+        [$categories, $resources] = $this->excludeHostelCatalog(auth()->user(), $categories, $resources);
 
         return [
             'categories' => $categories,
@@ -639,6 +648,7 @@ class ReservationController extends Controller
             'status' => $reservation->status,
             'status_label' => $reservation->statusEnum()->label(),
             'status_badge' => $reservation->statusEnum()->badgeClass(),
+            'special_approval' => (bool) $reservation->special_approval,
             'cancellation_reason' => $reservation->cancellation_reason,
             'can_view' => $user?->can('view', $reservation) ?? false,
             'can_cancel' => $user?->can('cancel', $reservation) ?? false,
@@ -753,6 +763,7 @@ class ReservationController extends Controller
                 ->orderBy('name_model')
                 ->get(['id', 'name_model', 'location_id', 'resource_type_id']);
             $locations = Location::query()->forResources()->ordered()->get();
+            [$categories, $resources] = $this->excludeHostelCatalog($user, $categories, $resources);
         }
 
         return [
@@ -791,6 +802,22 @@ class ReservationController extends Controller
         }
 
         return Carbon::now($this->bookings->timezone())->startOfDay();
+    }
+
+    private function excludeHostelCatalog(?User $user, $categories, $resources): array
+    {
+        if (! $user?->hidesHostelReservations()) {
+            return [$categories, $resources];
+        }
+
+        $hostelCategory = (string) config('hostel.category_name');
+        $categories = $categories->filter(fn ($category) => $category->name !== $hostelCategory)->values();
+        $categoryIds = $categories->pluck('id');
+        $resources = $resources
+            ->filter(fn ($resource) => $categoryIds->contains($resource->type?->resource_category_id))
+            ->values();
+
+        return [$categories, $resources];
     }
 
     private function excludeHostelForSlt($query): void

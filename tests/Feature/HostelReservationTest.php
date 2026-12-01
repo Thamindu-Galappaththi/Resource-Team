@@ -6,7 +6,6 @@ use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
 use App\Enums\ReservationType;
 use App\Models\Location;
-use App\Models\Permission;
 use App\Models\Reservation;
 use App\Models\Resource;
 use App\Models\ResourceCategory;
@@ -317,10 +316,8 @@ class HostelReservationTest extends TestCase
             ->assertSessionHasErrors(['status' => 'This stay was sent for special approval, so it is decided in Special approvals.']);
         $this->assertSame(ReservationStatus::PENDING_APPROVAL->value, $reservation->fresh()->status);
 
-        $specialPermission = Permission::query()->where('slug', 'approvals.special')->value('id');
         $owner = User::factory()->role('resource_owner')->create();
-        $owner->extraPermissions()->attach($specialPermission);
-        $this->actingAs($owner->refresh())->getJson(route('approvals.special.feed'))
+        $this->actingAs($owner)->getJson(route('approvals.special.feed'))
             ->assertOk()
             ->assertJsonPath('summary.special', 0);
         $this->post(route('approvals.special-decision', $reservation), ['decision' => 'approve', 'comment' => 'Not my area'])
@@ -330,9 +327,6 @@ class HostelReservationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('summary.special', 1)
             ->assertJsonPath('pending.0.reference', $reservation->reference);
-
-        $manager->extraPermissions()->attach(Permission::query()->where('slug', 'approvals.special')->value('id'));
-        $manager->refresh();
 
         $this->actingAs($manager)->getJson(route('approvals.special.feed'))
             ->assertOk()
@@ -350,11 +344,11 @@ class HostelReservationTest extends TestCase
         $this->assertTrue($reservation->statusHistory()->whereJsonContains('context->action', 'special_override')->exists());
     }
 
-    public function test_hostel_manager_cannot_create_but_can_view_and_cancel(): void
+    public function test_hostel_manager_can_create_view_and_cancel(): void
     {
         $coordinator = User::factory()->role('coordinator')->create();
         $manager = User::factory()->role('hostel_manager')->create();
-        $setup = $this->hostelRoom();
+        $setup = $this->hostelRoom(['male' => 4]);
 
         $this->actingAs($coordinator)
             ->post(route('hostel.store'), $this->payload($setup, ['guest_name' => 'Nimal Perera']))
@@ -362,9 +356,11 @@ class HostelReservationTest extends TestCase
 
         $reservation = Reservation::query()->first();
 
-        $this->actingAs($manager)->get(route('hostel.create'))->assertForbidden();
-        $this->actingAs($manager)->post(route('hostel.store'), $this->payload($setup))->assertForbidden();
-        $this->actingAs($manager)->get(route('hostel.index'))->assertOk()->assertSee('Nimal Perera');
+        $this->actingAs($manager)->get(route('hostel.create'))->assertOk();
+        $this->actingAs($manager)
+            ->post(route('hostel.store'), $this->payload($setup, ['guest_name' => 'Manager Guest']))
+            ->assertRedirect();
+        $this->actingAs($manager)->get(route('hostel.index'))->assertOk()->assertSee('Nimal Perera')->assertSee('Manager Guest');
         $this->actingAs($manager)->get(route('hostel.show', $reservation))->assertOk()->assertSee('Nimal Perera');
 
         $this->actingAs($manager)

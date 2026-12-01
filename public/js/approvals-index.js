@@ -163,16 +163,21 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function applyPayload(payload) {
-        records = new Map([...(payload.pending || []), ...(payload.history || [])].map((row) => [String(row.id), row]));
+        records = new Map([...(payload.pending || []), ...(payload.waiting || []), ...(payload.history || [])].map((row) => [String(row.id), row]));
         const pendingEl = document.getElementById('ap-stat-pending');
+        const waitingEl = document.getElementById('ap-stat-waiting');
         const historyEl = document.getElementById('ap-stat-history');
         const specialEl = document.getElementById('ap-stat-special');
         if (specialEl) specialEl.textContent = Number(payload.summary?.special || 0).toLocaleString();
         if (pendingEl) pendingEl.textContent = Number(payload.summary?.pending || 0).toLocaleString();
+        if (waitingEl) waitingEl.textContent = Number(payload.summary?.waiting || 0).toLocaleString();
         if (historyEl) historyEl.textContent = Number(payload.summary?.history || 0).toLocaleString();
         const pendingCount = document.getElementById('ap-pending-count');
         if (pendingCount) pendingCount.textContent = `${payload.summary?.pending || 0} ${config.pendingLabel || 'awaiting a decision'}`;
+        const waitingCount = document.getElementById('ap-waiting-count');
+        if (waitingCount) waitingCount.textContent = `${payload.summary?.waiting || 0} sent back for changes`;
         const pendingRoot = document.getElementById('ap-pending-results');
+        const waitingRoot = document.getElementById('ap-waiting-results');
         const historyRoot = document.getElementById('ap-history-results');
         if (pendingRoot) {
             pendingRoot.innerHTML = renderTable(payload.pending || [], payload.pending_pager, config.pendingList || {
@@ -180,6 +185,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 emptyIcon: 'ti-circle-check',
                 emptyTitle: 'You’re all caught up',
                 emptyCopy: 'No pending requests match these filters.',
+            });
+        }
+        if (waitingRoot) {
+            waitingRoot.innerHTML = renderTable(payload.waiting || [], payload.waiting_pager, config.waitingList || {
+                statusLabel: 'Status',
+                emptyIcon: 'ti-edit',
+                emptyTitle: 'No change requests waiting',
+                emptyCopy: 'When you ask for changes, the request stays here until the requester resubmits.',
             });
         }
         if (historyRoot) {
@@ -304,7 +317,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${row.special ? detailRow('Special approval', '<span class="ap-special-badge ms-0"><i class="ti ti-shield-lock"></i>Requested by the creator</span>') : ''}
                 ${row.special ? detailRow('Evidence', documentList(row)) : ''}
                 ${row.description ? detailRow('Additional details', escapeHtml(row.description)) : ''}
-                ${row.comment ? detailRow('Latest comment', escapeHtml(row.comment)) : ''}
+                ${row.change_comment ? detailRow('Requested changes', escapeHtml(row.change_comment)) : ''}
+                ${row.comment && row.comment !== row.change_comment ? detailRow('Latest comment', escapeHtml(row.comment)) : ''}
             </div>
             ${row.url ? `<p class="mt-3 mb-0"><a href="${escapeHtml(row.url)}" class="small text-decoration-none"><i class="ti ti-external-link me-1"></i>Open full reservation page</a></p>` : ''}
         `;

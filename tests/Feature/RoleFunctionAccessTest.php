@@ -8,6 +8,8 @@ use App\Models\Permission;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\Resource;
+use App\Models\ResourceCategory;
+use App\Models\ResourceType;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
@@ -388,6 +390,53 @@ class RoleFunctionAccessTest extends TestCase
             ->assertSee('Other Hall', false);
     }
 
+    public function test_resource_owner_does_not_see_hostel_reservations_on_index_or_calendar(): void
+    {
+        $owner = User::factory()->role('resource_owner')->create(['name' => 'Owned Lab Manager']);
+        $requester = User::factory()->role('slt_employee')->create();
+        $coordinator = User::factory()->role('coordinator')->create();
+        $hall = Resource::factory()->create(['status' => 'active', 'name_model' => 'Owned Hall']);
+        $hostelCategory = ResourceCategory::factory()->create(['name' => config('hostel.category_name')]);
+        $hostelType = ResourceType::factory()->create([
+            'resource_category_id' => $hostelCategory->id,
+            'name' => config('hostel.bed_type_name'),
+        ]);
+        $room = Resource::factory()->create([
+            'status' => 'active',
+            'name_model' => 'Welisara Single 101',
+            'resource_type_id' => $hostelType->id,
+        ]);
+
+        $normal = $this->pendingReservation($requester, $hall);
+        $hostel = $this->pendingReservation($coordinator, $room);
+        $hostel->update(['type' => ReservationType::HOSTEL->value]);
+        $stay = $hostel->items()->first();
+        $stay->update(['ends_at' => $stay->starts_at->copy()->addHours(61)]);
+
+        $this->actingAs($owner)
+            ->get(route('reservations.index'))
+            ->assertOk()
+            ->assertSee('Owned Hall')
+            ->assertDontSee('Welisara Single 101')
+            ->assertDontSee($hostel->reference);
+
+        $this->actingAs($owner)
+            ->get(route('reservations.show', $hostel))
+            ->assertForbidden();
+
+        $range = [
+            'start' => now()->subDay()->toIso8601String(),
+            'end' => now()->addMonths(2)->toIso8601String(),
+        ];
+        $events = collect($this->actingAs($owner)
+            ->getJson(route('reservations.calendar.events', $range))
+            ->assertOk()
+            ->json());
+
+        $this->assertTrue($events->contains(fn ($event) => ($event['extendedProps']['reservationId'] ?? null) === $normal->id));
+        $this->assertFalse($events->contains(fn ($event) => ($event['extendedProps']['reservationId'] ?? null) === $hostel->id));
+    }
+
     public function test_hostel_manager_sees_hostel_bookings_on_the_reservation_calendar(): void
     {
         $coordinator = User::factory()->role('coordinator')->create();
@@ -430,7 +479,7 @@ class RoleFunctionAccessTest extends TestCase
             ->assertForbidden();
         $this->actingAs(User::factory()->role('hostel_manager')->create())
             ->get(route('hostel.create'))
-            ->assertForbidden();
+            ->assertOk();
         $this->actingAs(User::factory()->role('coordinator')->create())
             ->get(route('hostel.create'))
             ->assertOk();

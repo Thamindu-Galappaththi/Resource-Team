@@ -40,7 +40,10 @@ class ReservationDecision extends Notification
                 default => 'Reservation '.$status->label(),
             },
             'url' => $this->reservation->destinationUrl(),
-            'message' => 'Reservation '.$this->reservation->reference.' is '.$status->label().'.',
+            'message' => match ($status) {
+                ReservationStatus::CHANGES_REQUESTED => 'Reservation '.$this->reservation->reference.' needs updates. '.$this->comment,
+                default => 'Reservation '.$this->reservation->reference.' is '.$status->label().'.',
+            },
         ];
     }
 }

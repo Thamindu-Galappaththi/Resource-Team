@@ -12,11 +12,12 @@
 @php
     $selectedLocation = $locations->firstWhere('id', (int) ($filters['location_id'] ?? 0));
     $selectedCategory = $categories->firstWhere('id', (int) ($filters['category_id'] ?? 0));
+    $canRequestChanges = $canRequestChanges ?? false;
     $statusOptions = [
         '' => 'All decisions',
         'approved' => 'Approved',
         'rejected' => 'Rejected',
-        'changes_requested' => 'Changes requested',
+        ...($canRequestChanges ? ['changes_requested' => 'Changes requested'] : []),
     ];
     $selectedStatus = $statusOptions[$filters['status'] ?? ''] ?? 'All decisions';
 @endphp
@@ -62,6 +63,13 @@
             <div class="rsv-stat-label mt-3">Waiting for decision</div>
             <div class="rsv-stat-number" id="ap-stat-pending">{{ number_format($payload['summary']['pending']) }}</div>
         </div>
+        @if($canRequestChanges)
+        <div class="rsv-stat p-3" style="--stat-color:#b45309;--stat-icon-bg:#fff7ed">
+            <span class="rsv-stat-icon"><i class="ti ti-edit"></i></span>
+            <div class="rsv-stat-label mt-3">Waiting on requester</div>
+            <div class="rsv-stat-number" id="ap-stat-waiting">{{ number_format($payload['summary']['waiting'] ?? 0) }}</div>
+        </div>
+        @endif
         <div class="rsv-stat p-3" style="--stat-color:#16a77a;--stat-icon-bg:#e7f6f0">
             <span class="rsv-stat-icon"><i class="ti ti-history"></i></span>
             <div class="rsv-stat-label mt-3">Override history</div>
@@ -126,6 +134,29 @@
         </div>
     </div>
 
+    @if($canRequestChanges)
+    <div class="card border-0 rsv-panel mb-4">
+        <div class="card-body">
+            <div class="ap-panel-title">
+                <h2>Waiting on requester</h2>
+                <span id="ap-waiting-count">{{ $payload['summary']['waiting'] ?? 0 }} sent back for changes</span>
+            </div>
+            <div id="ap-waiting-results">
+                @include('approvals.partials.table', [
+                    'rows' => $payload['waiting'] ?? [],
+                    'pager' => $payload['waiting_pager'] ?? ['total' => 0],
+                    'statusLabel' => 'Status',
+                    'emptyIcon' => 'ti-edit',
+                    'emptyTitle' => 'No change requests waiting',
+                    'emptyCopy' => 'When you ask for changes, the special request stays here until the requester resubmits.',
+                    'canDecide' => $canDecide,
+                    'showArchive' => false,
+                ])
+            </div>
+        </div>
+    </div>
+    @endif
+
     <div class="card border-0 rsv-panel">
         <div class="card-body">
             <div class="ap-panel-title">
@@ -169,7 +200,9 @@
                         <textarea class="form-control mb-3 ap-decision-comment" id="ap-decision-comment" name="comment" rows="3" maxlength="2000" required placeholder="Explain the exception or high-level decision"></textarea>
                         <div class="ap-decision-actions">
                             <button class="btn btn-success" name="decision" value="approve"><i class="ti ti-check me-1"></i>Approve override</button>
+                            @if($canRequestChanges)
                             <button class="btn btn-outline-warning" name="decision" value="request_changes"><i class="ti ti-edit me-1"></i>Request changes</button>
+                            @endif
                             <button class="btn btn-outline-danger" name="decision" value="reject"><i class="ti ti-x me-1"></i>Reject</button>
                         </div>
                     </form>
@@ -197,6 +230,14 @@
             emptyTitle: 'No pending special approvals',
             emptyCopy: 'Normal reservations stay on All approvals. Only special requests appear here.',
         },
+        @if($canRequestChanges)
+        waitingList: {
+            statusLabel: 'Status',
+            emptyIcon: 'ti-edit',
+            emptyTitle: 'No change requests waiting',
+            emptyCopy: 'When you ask for changes, the special request stays here until the requester resubmits.',
+        },
+        @endif
         historyList: {
             statusLabel: 'Decision',
             emptyIcon: 'ti-history',
@@ -206,5 +247,5 @@
         payload: @json($payload),
     };
 </script>
-<script src="{{ asset('js/approvals-index.js') }}?v=13"></script>
+<script src="{{ asset('js/approvals-index.js') }}?v=16"></script>
 @endpush

@@ -281,7 +281,7 @@
                     </div>
                     <div class="modal-body">
                         <label for="rejectReason-{{ $reservation->id }}" class="form-label">Reason for rejection</label>
-                        <textarea id="rejectReason-{{ $reservation->id }}" name="reason" class="form-control" rows="3" maxlength="1000" required></textarea>
+                        <textarea id="rejectReason-{{ $reservation->id }}" name="reason" class="form-control" rows="3" maxlength="1000" required placeholder="Explain why this request cannot go ahead"></textarea>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Keep pending</button>
