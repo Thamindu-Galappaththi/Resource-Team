@@ -206,7 +206,7 @@ class ApprovalPageTest extends TestCase
             ->assertJsonPath('summary.waiting', 0);
     }
 
-    public function test_special_approvals_do_not_support_change_requests(): void
+    public function test_special_change_requests_wait_on_the_requester_until_resubmitted(): void
     {
         $owner = User::factory()->role('resource_owner')->create();
         $requester = User::factory()->role('slt_employee')->create();
@@ -216,14 +216,69 @@ class ApprovalPageTest extends TestCase
         $this->actingAs($owner)
             ->get(route('approvals.special'))
             ->assertOk()
-            ->assertDontSee('Request changes', false)
-            ->assertDontSee('Waiting on requester', false);
+            ->assertSee('Request changes', false)
+            ->assertSee('Waiting on requester', false);
 
         $this->actingAs($owner)->post(route('approvals.special-decision', $reservation), [
             'decision' => 'request_changes',
-            'comment' => 'Please attach another letter',
+            'comment' => 'Attach the director letter and shorten the booking',
+        ])->assertRedirect(route('approvals.special'));
+
+        $this->actingAs($owner)->getJson(route('approvals.special.feed'))
+            ->assertOk()
+            ->assertJsonPath('summary.pending', 0)
+            ->assertJsonPath('summary.waiting', 1)
+            ->assertJsonPath('waiting.0.change_comment', 'Attach the director letter and shorten the booking');
+
+        $this->actingAs($requester)
+            ->put(route('reservations.update', $reservation), [
+                'resource_id' => $resource->id,
+                'resource_ids' => [$resource->id],
+                'requester_id' => $requester->id,
+                'location_id' => $resource->location_id,
+                'category_id' => $resource->type->resource_category_id,
+                'reservation_date' => now()->addDay()->toDateString(),
+                'start_time' => '09:00',
+                'end_time' => '12:00',
+                'title' => 'Executive briefing',
+                'purpose' => 'Shortened session',
+                'attendee_count' => 8,
+                'special_approval' => '1',
+            ])
+            ->assertRedirect(route('reservations.mine'));
+
+        $this->assertSame(ReservationStatus::PENDING_APPROVAL->value, $reservation->fresh()->status);
+
+        $this->actingAs($owner)->getJson(route('approvals.special.feed'))
+            ->assertOk()
+            ->assertJsonPath('summary.pending', 1)
+            ->assertJsonPath('summary.waiting', 0);
+    }
+
+    public function test_hostel_manager_special_approvals_do_not_support_change_requests(): void
+    {
+        $manager = User::factory()->role('hostel_manager')->create();
+        $requester = User::factory()->role('slt_employee')->create();
+        $reservation = Reservation::factory()->create([
+            'requester_id' => $requester->id,
+            'created_by_user_id' => $requester->id,
+            'type' => ReservationType::HOSTEL->value,
+            'title' => 'Guest stay',
+            'status' => ReservationStatus::PENDING_APPROVAL->value,
+            'special_approval' => true,
+        ]);
+
+        $this->actingAs($manager)
+            ->get(route('approvals.special'))
+            ->assertOk()
+            ->assertDontSee('Request changes', false)
+            ->assertDontSee('Waiting on requester', false);
+
+        $this->actingAs($manager)->post(route('approvals.special-decision', $reservation), [
+            'decision' => 'request_changes',
+            'comment' => 'Please change the stay dates',
         ])->assertRedirect(route('approvals.special'))
-            ->assertSessionHasErrors(['decision' => 'Special approvals can only be approved or rejected.']);
+            ->assertSessionHasErrors(['decision' => 'Hostel reservations can only be approved or rejected.']);
 
         $this->assertSame(ReservationStatus::PENDING_APPROVAL->value, $reservation->fresh()->status);
     }
