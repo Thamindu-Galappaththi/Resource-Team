@@ -7,7 +7,6 @@ use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
 use App\Enums\ReservationType;
 use App\Models\CanteenReservation;
-use App\Models\HostelStayDetail;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\Resource;
@@ -510,12 +509,18 @@ class DashboardService
             ->where('status', ReservationStatus::PENDING_APPROVAL->value)
             ->where('special_approval', false)
             ->count();
-        $checkIns = HostelStayDetail::query()
-            ->whereDate('check_in_at', $today->toDateString())
-            ->whereHas('reservation', fn (Builder $query) => $query->whereNotIn('status', [
-                ReservationStatus::CANCELLED->value,
-                ReservationStatus::REJECTED->value,
-            ]))
+        $todayStart = $today->copy()->utc();
+        $todayEnd = $today->copy()->addDay()->utc();
+        $checkIns = Reservation::query()
+            ->where('type', ReservationType::HOSTEL->value)
+            ->whereIn('status', [
+                ReservationStatus::APPROVED->value,
+                ReservationStatus::CONFIRMED->value,
+                ReservationStatus::IN_PROGRESS->value,
+            ])
+            ->whereHas('hostelStay', fn (Builder $stay) => $stay
+                ->where('check_in_at', '>=', $todayStart)
+                ->where('check_in_at', '<', $todayEnd))
             ->count();
 
         return [
