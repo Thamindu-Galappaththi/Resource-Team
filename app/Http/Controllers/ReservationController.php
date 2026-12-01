@@ -119,7 +119,7 @@ class ReservationController extends Controller
         $this->authorize('update', $reservation);
         abort_unless($reservation->canBeEdited(), 403);
 
-        $reservation->load(['items.resource.type', 'documents']);
+        $reservation->load(['items.resource.type', 'documents', 'statusHistory']);
         $primary = $reservation->items->first()?->resource;
         $lookups = $this->formLookups($request);
 
@@ -152,6 +152,8 @@ class ReservationController extends Controller
         $this->authorize('update', $reservation);
         abort_unless($reservation->canBeEdited(), 403);
 
+        $resubmitting = $reservation->needsRequesterChanges();
+
         try {
             $reservation = $this->bookings->updatePending($reservation, $request->validated(), $request->user());
         } catch (ReservationConflictException $exception) {
@@ -164,9 +166,15 @@ class ReservationController extends Controller
 
         $documents->attach($reservation, $request->file('special_documents'), $request->user());
 
+        $route = $request->user()?->usesSltEmployeeWorkspace()
+            ? 'reservations.mine'
+            : 'reservations.show';
+
         return redirect()
-            ->route('reservations.show', $reservation)
-            ->with('success', 'Reservation updated successfully.');
+            ->route($route, $route === 'reservations.show' ? $reservation : [])
+            ->with('success', $resubmitting
+                ? 'Request updated and sent back for approval.'
+                : 'Reservation updated successfully.');
     }
 
     public function cancel(CancelReservationRequest $request, Reservation $reservation): RedirectResponse|JsonResponse

@@ -21,6 +21,11 @@
         </div>
         <div class="rd-header-actions">
             <span class="badge {{ $reservation->statusEnum()->badgeClass() }}">{{ $reservation->statusEnum()->label() }}</span>
+            @can('update', $reservation)
+                <a href="{{ route('reservations.edit', $reservation) }}" class="btn rd-back">
+                    <i class="ti ti-pencil me-1"></i>{{ $reservation->needsRequesterChanges() ? 'Update and resubmit' : 'Edit request' }}
+                </a>
+            @endcan
             @if(auth()->user()?->usesSltEmployeeWorkspace())
                 <a href="{{ route('reservations.mine') }}" class="btn rd-back"><i class="ti ti-arrow-left me-1"></i>Back to My Normal Requests</a>
             @else
@@ -34,6 +39,12 @@
     @endif
     @if($errors->any())
         <div class="alert alert-danger rd-auto-alert" role="alert">{{ $errors->first() }}</div>
+    @endif
+    @if($reservation->needsRequesterChanges())
+        <div class="alert alert-warning" role="status">
+            <strong>Changes requested.</strong>
+            {{ $reservation->latestChangeRequestComment() ?: 'Update this request and resubmit it for approval.' }}
+        </div>
     @endif
 
     <div class="row g-4 align-items-start">

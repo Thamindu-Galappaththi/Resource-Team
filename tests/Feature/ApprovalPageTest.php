@@ -34,6 +34,7 @@ class ApprovalPageTest extends TestCase
         $this->actingAs($admin)->get(route('approvals.index'))
             ->assertOk()
             ->assertSee('Waiting for review', false)
+            ->assertSee('Waiting on requester', false)
             ->assertSee('Approval history', false)
             ->assertSee('id="ap-filters"', false)
             ->assertSee('id="ap-clear"', false)
@@ -152,6 +153,56 @@ class ApprovalPageTest extends TestCase
         $this->actingAs($admin)->get(route('approvals.special'))
             ->assertOk()
             ->assertSee('Director approved the exception', false);
+    }
+
+    public function test_change_requests_wait_on_the_requester_until_resubmitted(): void
+    {
+        $owner = User::factory()->role('resource_owner')->create();
+        $requester = User::factory()->role('slt_employee')->create();
+        $resource = Resource::factory()->create(['status' => 'active', 'name_model' => 'Hall A']);
+        $reservation = $this->pendingReservation($requester, $resource, 'Lab briefing');
+
+        $this->actingAs($owner)->post(route('approvals.decision', $reservation), [
+            'decision' => 'request_changes',
+            'comment' => 'Please use the afternoon slot',
+        ])->assertRedirect(route('approvals.index'));
+
+        $this->actingAs($owner)->getJson(route('approvals.feed'))
+            ->assertOk()
+            ->assertJsonPath('summary.pending', 0)
+            ->assertJsonPath('summary.waiting', 1)
+            ->assertJsonPath('waiting.0.change_comment', 'Please use the afternoon slot');
+
+        $this->actingAs($requester)
+            ->get(route('reservations.mine'))
+            ->assertOk()
+            ->assertSee('Changes requested')
+            ->assertSee('Please use the afternoon slot')
+            ->assertSee('Update and resubmit');
+
+        $this->actingAs($requester)
+            ->put(route('reservations.update', $reservation), [
+                'resource_id' => $resource->id,
+                'resource_ids' => [$resource->id],
+                'requester_id' => $requester->id,
+                'location_id' => $resource->location_id,
+                'category_id' => $resource->type->resource_category_id,
+                'reservation_date' => now()->addDay()->toDateString(),
+                'start_time' => '13:00',
+                'end_time' => '17:00',
+                'title' => 'Lab briefing',
+                'purpose' => 'Afternoon practical',
+                'attendee_count' => 12,
+            ])
+            ->assertRedirect(route('reservations.mine'))
+            ->assertSessionHas('success', 'Request updated and sent back for approval.');
+
+        $this->assertSame(ReservationStatus::PENDING_APPROVAL->value, $reservation->fresh()->status);
+
+        $this->actingAs($owner)->getJson(route('approvals.feed'))
+            ->assertOk()
+            ->assertJsonPath('summary.pending', 1)
+            ->assertJsonPath('summary.waiting', 0);
     }
 
     public function test_resource_owner_does_not_see_hostel_room_approvals(): void

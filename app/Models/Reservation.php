@@ -168,6 +168,25 @@ class Reservation extends Model
         ], true);
     }
 
+    public function needsRequesterChanges(): bool
+    {
+        return $this->status === ReservationStatus::CHANGES_REQUESTED->value;
+    }
+
+    public function latestChangeRequestComment(): ?string
+    {
+        $entry = $this->relationLoaded('statusHistory')
+            ? $this->statusHistory
+                ->sortByDesc('created_at')
+                ->firstWhere('to_status', ReservationStatus::CHANGES_REQUESTED->value)
+            : $this->statusHistory()
+                ->where('to_status', ReservationStatus::CHANGES_REQUESTED->value)
+                ->latest('id')
+                ->first();
+
+        return filled($entry?->reason) ? $entry->reason : null;
+    }
+
     public function bookedItemStatusLabel($item = null): string
     {
         return $this->statusEnum()->label();
@@ -177,6 +196,12 @@ class Reservation extends Model
     {
         if ($forApprover && $this->special_approval) {
             return route('approvals.special', ['search' => $this->reference]);
+        }
+
+        if (! $forApprover && $this->needsRequesterChanges()) {
+            return $this->type === ReservationType::HOSTEL->value
+                ? route('hostel.edit', $this)
+                : route('reservations.edit', $this);
         }
 
         if ($this->type === ReservationType::HOSTEL->value) {

@@ -314,10 +314,21 @@ class ApprovalController extends Controller
             })->values(),
             'summary' => [
                 'pending' => $pending->total(),
+                'waiting' => 0,
                 'special' => $specialRequests,
                 'history' => $history->total(),
             ],
             'pending_pager' => $this->pagerPayload($pending),
+            'waiting' => collect(),
+            'waiting_pager' => [
+                'total' => 0,
+                'from' => null,
+                'to' => null,
+                'last' => 1,
+                'prev' => null,
+                'next' => null,
+                'pages' => [],
+            ],
             'history_pager' => $this->pagerPayload($history),
             'filters' => $filters,
             'meta' => [
@@ -352,6 +363,8 @@ class ApprovalController extends Controller
         $base = $this->visibleQuery($user);
         $relations = ['requester', 'location', 'items.resource.type.category', 'statusHistory.actor', 'documents'];
 
+        $statusFilter = $filters['status'] ?? null;
+
         $pending = $this->applyListFilters(
             (clone $base)->where('status', ReservationStatus::PENDING_APPROVAL->value),
             $filters,
@@ -364,15 +377,33 @@ class ApprovalController extends Controller
             ->withQueryString()
             ->setPath(route('approvals.index'));
 
+        $waiting = $this->applyListFilters(
+            (clone $base)->where('status', ReservationStatus::CHANGES_REQUESTED->value),
+            $filters,
+            withStatus: false,
+        )
+            ->when(
+                filled($statusFilter) && $statusFilter !== ReservationStatus::CHANGES_REQUESTED->value,
+                fn ($query) => $query->whereRaw('1 = 0')
+            )
+            ->with($relations)
+            ->latest('updated_at')
+            ->paginate(10, ['*'], 'waiting_page')
+            ->withQueryString()
+            ->setPath(route('approvals.index'));
+
         $history = $this->applyListFilters(
             (clone $base)->whereIn('status', [
                 ReservationStatus::APPROVED->value,
                 ReservationStatus::REJECTED->value,
-                ReservationStatus::CHANGES_REQUESTED->value,
             ]),
             $filters,
             withStatus: true,
         )
+            ->when(
+                $statusFilter === ReservationStatus::CHANGES_REQUESTED->value,
+                fn ($query) => $query->whereRaw('1 = 0')
+            )
             ->with($relations)
             ->latest('updated_at')
             ->paginate(10, ['*'], 'history_page')
@@ -381,12 +412,15 @@ class ApprovalController extends Controller
 
         return [
             'pending' => $pending->getCollection()->map(fn (Reservation $reservation) => $this->present($reservation))->values(),
+            'waiting' => $waiting->getCollection()->map(fn (Reservation $reservation) => $this->present($reservation))->values(),
             'history' => $history->getCollection()->map(fn (Reservation $reservation) => $this->present($reservation))->values(),
             'summary' => [
                 'pending' => $pending->total(),
+                'waiting' => $waiting->total(),
                 'history' => $history->total(),
             ],
             'pending_pager' => $this->pagerPayload($pending),
+            'waiting_pager' => $this->pagerPayload($waiting),
             'history_pager' => $this->pagerPayload($history),
             'filters' => $filters,
             'meta' => [
@@ -421,6 +455,7 @@ class ApprovalController extends Controller
             'status_badge' => $status->badgeClass(),
             'submitted' => $reservation->submitted_at?->timezone(config('reservations.display_timezone', 'Asia/Colombo'))->format('d M Y, H:i') ?? '—',
             'comment' => $latest?->reason,
+            'change_comment' => $reservation->latestChangeRequestComment(),
             'lecturer' => $reservation->lecturer_name,
             'special' => (bool) $reservation->special_approval,
             'documents' => $reservation->documents->map(fn ($document) => [

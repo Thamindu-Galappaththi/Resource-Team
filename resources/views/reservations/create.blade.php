@@ -37,7 +37,7 @@
     <div class="rv-header">
         <div>
             <h1 class="rv-title">{{ $createTitle }}</h1>
-            <p class="rv-subtitle mb-0">{{ isset($reservation) ? 'Update this request and keep it in the approval queue.' : 'Select a resource, date, and time. Overlapping bookings are blocked automatically.' }}</p>
+            <p class="rv-subtitle mb-0">{{ isset($reservation) ? ($reservation->needsRequesterChanges() ? 'Update the details the approver asked for, then resubmit for approval.' : 'Update this request and keep it in the approval queue.') : 'Select a resource, date, and time. Overlapping bookings are blocked automatically.' }}</p>
         </div>
         @if(auth()->user()?->usesSltEmployeeWorkspace())
             @if(isset($reservation))
@@ -61,6 +61,12 @@
     @if($errors->any())
         <div class="alert alert-danger rv-auto-alert" role="alert">
             {{ $errors->first() }}
+        </div>
+    @endif
+    @if(isset($reservation) && $reservation->needsRequesterChanges())
+        <div class="alert alert-warning" role="status">
+            <strong>Approver comment:</strong>
+            {{ $reservation->latestChangeRequestComment() ?: 'Please update this request and resubmit it.' }}
         </div>
     @endif
     <div id="rv-flash" class="alert rv-auto-alert d-none" role="status"></div>
@@ -163,7 +169,7 @@
             </div>
 
             <div class="rv-actions">
-                <button type="submit" class="rv-submit" id="submitReservation">{{ isset($reservation) ? 'Update reservation' : 'Submit for approval' }}</button>
+                <button type="submit" class="rv-submit" id="submitReservation">{{ isset($reservation) ? ($reservation->needsRequesterChanges() ? 'Resubmit for approval' : 'Update reservation') : 'Submit for approval' }}</button>
             </div>
         </section>
     </form>

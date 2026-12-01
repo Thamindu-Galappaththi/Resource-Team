@@ -18,7 +18,7 @@ class SltEmployeeRequestController extends Controller
         $user = $request->user();
 
         $reservations = Reservation::query()
-            ->with(['location'])
+            ->with(['location', 'statusHistory'])
             ->where(function ($query) use ($user) {
                 $query->where('requester_id', $user->id)
                     ->orWhere('created_by_user_id', $user->id);
@@ -44,8 +44,10 @@ class SltEmployeeRequestController extends Controller
                     'meta' => $reservation->location?->name,
                     'status' => $status?->label() ?? (string) $reservation->status,
                     'tone' => $this->reservationTone((string) $reservation->status),
+                    'note' => $reservation->needsRequesterChanges() ? $reservation->latestChangeRequestComment() : null,
                     'href' => route('reservations.show', $reservation),
                     'edit_href' => $reservation->canBeEdited() ? route('reservations.edit', $reservation) : null,
+                    'edit_label' => $reservation->needsRequesterChanges() ? 'Update and resubmit' : 'Edit',
                     'delete_action' => $reservation->canBeCancelled() ? route('reservations.cancel', $reservation) : null,
                     'delete_method' => 'POST',
                     'delete_needs_reason' => true,
@@ -201,7 +203,8 @@ class SltEmployeeRequestController extends Controller
     {
         return match ($status) {
             ReservationStatus::APPROVED->value, ReservationStatus::CONFIRMED->value => 'approved',
-            ReservationStatus::PENDING_APPROVAL->value, ReservationStatus::CHANGES_REQUESTED->value, ReservationStatus::DRAFT->value => 'pending',
+            ReservationStatus::PENDING_APPROVAL->value, ReservationStatus::DRAFT->value => 'pending',
+            ReservationStatus::CHANGES_REQUESTED->value => 'changes',
             ReservationStatus::REJECTED->value, ReservationStatus::EXPIRED->value => 'rejected',
             ReservationStatus::CANCELLED->value => 'cancelled',
             ReservationStatus::COMPLETED->value => 'completed',

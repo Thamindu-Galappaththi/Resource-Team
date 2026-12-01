@@ -200,13 +200,16 @@ class ReservationBookingService
             ]);
         }
 
-        return DB::transaction(function () use ($payload, $actor, $startsAt, $endsAt, $resourceIds, $reservation) {
+        $resubmitted = false;
+
+        $reservation = DB::transaction(function () use ($payload, $actor, $startsAt, $endsAt, $resourceIds, $reservation, &$resubmitted) {
             $reservation = Reservation::query()->whereKey($reservation->id)->lockForUpdate()->firstOrFail();
             if (! $reservation->canBeEdited()) {
                 throw ValidationException::withMessages([
                     'purpose' => 'This reservation can no longer be edited.',
                 ]);
             }
+            $fromStatus = $reservation->status;
 
             $resources = Resource::query()
                 ->with('location')
@@ -275,10 +278,51 @@ class ReservationBookingService
                 ]);
             }
 
-            $this->recordHistory($reservation, $reservation->status, $reservation->status, $actor, 'updated');
+            if ($fromStatus === ReservationStatus::CHANGES_REQUESTED->value) {
+                $reservation->update([
+                    'status' => ReservationStatus::PENDING_APPROVAL->value,
+                    'submitted_at' => now(),
+                ]);
+                $this->recordHistory(
+                    $reservation,
+                    $fromStatus,
+                    ReservationStatus::PENDING_APPROVAL->value,
+                    $actor,
+                    'resubmitted after requested changes'
+                );
+                $resubmitted = true;
+            } else {
+                $this->recordHistory($reservation, $reservation->status, $reservation->status, $actor, 'updated');
+            }
 
             return $reservation->load(['requester', 'items', 'location']);
         });
+
+        if ($resubmitted) {
+            $this->notifyPendingApprovers($reservation, $actor);
+        }
+
+        return $reservation;
+    }
+
+    private function notifyPendingApprovers(Reservation $reservation, User $actor): void
+    {
+        $except = [$actor->id, $reservation->requester_id];
+        if ($reservation->special_approval) {
+            $approvers = NotificationRecipients::withPermission('approvals.special', $except)
+                ->filter(fn (User $user) => $user->canSpecialApprove($reservation));
+            if ($approvers->isNotEmpty()) {
+                Notification::send($approvers, new NewReservationPending($reservation));
+            }
+
+            return;
+        }
+
+        NotificationRecipients::notify(
+            'approvals.index',
+            new NewReservationPending($reservation),
+            except: $except
+        );
     }
 
     public function cancel(Reservation $reservation, User $actor, string $reason): Reservation
