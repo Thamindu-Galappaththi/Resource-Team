@@ -73,6 +73,19 @@ class NavigationAccessTest extends TestCase
     {
         $user = User::factory()->role('hostel_manager')->create();
 
+        $html = $this->actingAs($user)->get(route('dashboard'))->assertOk()->getContent();
+        $calendar = strpos($html, 'hide-menu">Reservation Calendar');
+        $hostel = strpos($html, 'nav-small-cap-text">HOSTEL');
+        $approvals = strpos($html, 'nav-small-cap-text">APPROVALS');
+        $special = strpos($html, 'hide-menu">Special Approvals');
+        $this->assertNotFalse($calendar);
+        $this->assertNotFalse($hostel);
+        $this->assertNotFalse($approvals);
+        $this->assertNotFalse($special);
+        $this->assertLessThan($hostel, $calendar);
+        $this->assertLessThan($approvals, $hostel);
+        $this->assertLessThan($special, $approvals);
+
         $this->actingAs($user)->get(route('hostel.index'))->assertOk();
         $this->actingAs($user)->get(route('hostel.create'))->assertOk();
         $this->actingAs($user)->get(route('reservations.calendar'))->assertOk();
