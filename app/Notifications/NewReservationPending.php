@@ -25,6 +25,7 @@ class NewReservationPending extends Notification
             'reservation_id' => $this->reservation->id,
             'reference' => $this->reservation->reference,
             'reservation_type' => $this->reservation->type,
+            'special_approval' => (bool) $this->reservation->special_approval,
             'icon' => 'ti-calendar-time',
             'title' => 'Approval needed',
             'url' => $this->reservation->destinationUrl(forApprover: true),

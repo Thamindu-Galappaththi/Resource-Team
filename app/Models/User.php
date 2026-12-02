@@ -13,6 +13,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -20,12 +21,16 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable, SoftDeletes;
 
+    /** @var Collection<int, string>|null */
+    private ?Collection $normalizedRoleSlugs = null;
+
     protected $fillable = [
         'name',
         'service_id',
         'slt_employee',
         'nic',
         'email',
+        'microsoft_id',
         'phone',
         'location',
         'password',
@@ -118,6 +123,17 @@ class User extends Authenticatable
         return $this->password_setup_at !== null;
     }
 
+    public function campusLocationLabel(): string
+    {
+        $location = trim((string) $this->location);
+
+        if ($location === '') {
+            return '';
+        }
+
+        return trim(Str::afterLast($location, ' - ')) ?: $location;
+    }
+
     public function markPasswordSetupCompleted(): void
     {
         $this->forceFill(['password_setup_at' => now()])->save();
@@ -165,12 +181,58 @@ class User extends Authenticatable
         return $this->slt_employee || $this->hasRole('slt_employee');
     }
 
+    public function usesSltEmployeeWorkspace(): bool
+    {
+        if ($this->isCurrentMicrosoftSession()) {
+            return true;
+        }
+
+        return $this->roleSlug() === 'slt_employee';
+    }
+
+    public function hidesHostelReservations(): bool
+    {
+        return $this->hasRole('resource_owner') && ! $this->hasPermission('hostel.manage');
+    }
+
+    /**
+     * Microsoft login binds only the signed-in user to the SLT workspace.
+     * Other users must keep their own roles so approval notifications still reach
+     * resource owners, hostel managers, and canteen staff.
+     */
+    private function isCurrentMicrosoftSession(): bool
+    {
+        if (session('auth_portal') !== 'microsoft') {
+            return false;
+        }
+
+        $id = auth()->id();
+
+        return $id !== null && (int) $this->id === (int) $id;
+    }
+
+    /**
+     * Roles that apply to the current login. Microsoft sessions use SLT Employee
+     * only. Staff-portal sessions ignore SLT Employee when any other role exists.
+     *
+     * @return Collection<int, string>
+     */
+    public function workspaceRoleSlugs(): Collection
+    {
+        if ($this->usesSltEmployeeWorkspace()) {
+            return collect(['slt_employee']);
+        }
+
+        $staffRoles = $this->normalizedRoleSlugs()
+            ->reject(fn (string $slug) => $slug === 'slt_employee')
+            ->values();
+
+        return $staffRoles->isNotEmpty() ? $staffRoles : $this->normalizedRoleSlugs();
+    }
+
     public function hasRole(string ...$roles): bool
     {
-        $assignedRoles = $this->roles()->pluck('slug')
-            ->push($this->roleSlug())
-            ->filter()
-            ->map(fn (string $slug) => RoleHelper::normalizeRole($slug));
+        $assignedRoles = $this->normalizedRoleSlugs();
 
         foreach ($roles as $role) {
             if ($assignedRoles->contains(RoleHelper::normalizeRole($role))) {
@@ -181,25 +243,84 @@ class User extends Authenticatable
         return false;
     }
 
+    /**
+     * @return Collection<int, string>
+     */
+    private function normalizedRoleSlugs(): Collection
+    {
+        if ($this->normalizedRoleSlugs instanceof Collection) {
+            return $this->normalizedRoleSlugs;
+        }
+
+        $this->loadMissing('role', 'roles');
+
+        return $this->normalizedRoleSlugs = $this->roles
+            ->pluck('slug')
+            ->push($this->roleSlug())
+            ->filter()
+            ->map(fn (string $slug) => RoleHelper::normalizeRole((string) $slug))
+            ->unique()
+            ->values();
+    }
+
+    /**
+     * Admins see every special approval; hostel managers see hostel stays only;
+     * any other special approver sees every booking except hostel stays.
+     *
+     * @return 'all'|'hostel'|'standard'
+     */
+    public function specialApprovalScope(): string
+    {
+        return match (true) {
+            $this->hasRole('developer', 'super_admin', 'admin') => 'all',
+            $this->hasRole('hostel_manager') => 'hostel',
+            default => 'standard',
+        };
+    }
+
+    public function canSpecialApprove(Reservation $reservation): bool
+    {
+        if (! $this->hasPermission('approvals.special')) {
+            return false;
+        }
+
+        $hostel = $reservation->type === \App\Enums\ReservationType::HOSTEL->value;
+
+        return match ($this->specialApprovalScope()) {
+            'all' => true,
+            'hostel' => $hostel,
+            default => ! $hostel,
+        };
+    }
+
     public function hasPermission(string $permission): bool
     {
         if (! $this->is_active) {
             return false;
         }
 
-        $this->loadMissing('role.permissions', 'roles.permissions');
+        $active = $this->workspaceRoleSlugs();
 
-        if ($this->roles->contains(fn (Role $role) => $role->hasPermission($permission))
-            || $this->role?->hasPermission($permission)
-            || ($this->extraPermissionTableExists()
-                && $this->loadMissing('extraPermissions')->extraPermissions->contains('slug', $permission))) {
+        if ($active->contains(fn (string $slug) => in_array($slug, ['developer', 'super_admin'], true))) {
             return true;
         }
 
-        return $this->roles->pluck('slug')
-            ->push($this->roleSlug())
-            ->filter()
-            ->contains(fn (string $slug) => RoleHelper::hasPermission($slug, $permission));
+        $this->loadMissing('role.permissions', 'roles.permissions');
+
+        $roles = $this->assignedRoles()->filter(
+            fn (Role $role) => $active->contains(RoleHelper::normalizeRole((string) $role->slug))
+        );
+
+        if ($roles->contains(fn (Role $role) => $role->hasPermission($permission))) {
+            return true;
+        }
+
+        if ($active->contains(fn (string $slug) => RoleHelper::hasPermission($slug, $permission))) {
+            return true;
+        }
+
+        return $this->extraPermissionTableExists()
+            && $this->loadMissing('extraPermissions')->extraPermissions->contains('slug', $permission);
     }
 
     public function avatarUrl(): string

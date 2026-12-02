@@ -5,11 +5,14 @@ namespace Tests\Feature;
 use App\Enums\ReservationStatus;
 use App\Enums\ReservationType;
 use App\Models\CanteenReservation;
+use App\Models\Location;
+use App\Models\MealMenu;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\Resource;
 use App\Models\User;
 use App\Notifications\CanteenReservationCreated;
+use App\Notifications\CanteenReservationStatusUpdated;
 use App\Notifications\NewCanteenReservationPending;
 use App\Notifications\NewReservationPending;
 use App\Notifications\NewUserCreated;
@@ -139,6 +142,7 @@ class NotificationTest extends TestCase
             'reservation_date' => now()->addDay()->toDateString(),
             'start_time' => '09:00',
             'end_time' => '12:00',
+            'title' => 'Networking training',
             'purpose' => 'Training session',
             'attendee_count' => 10,
         ])->assertRedirect();
@@ -146,6 +150,66 @@ class NotificationTest extends TestCase
         Notification::assertNotSentTo($requester, ReservationCreated::class);
         Notification::assertSentTo([$approver, $admin], NewReservationPending::class);
         Notification::assertNotSentTo([$requester, $management], NewReservationPending::class);
+    }
+
+    public function test_microsoft_slt_booking_still_notifies_resource_owners(): void
+    {
+        Notification::fake();
+
+        $employee = User::factory()->role('slt_employee')->create();
+        $owner = User::factory()->role('resource_owner')->create();
+        $resource = Resource::factory()->create();
+
+        $this->actingAs($employee)
+            ->withSession(['auth_portal' => 'microsoft'])
+            ->post(route('reservations.store'), [
+                'resource_id' => $resource->id,
+                'resource_ids' => [$resource->id],
+                'requester_id' => $employee->id,
+                'location_id' => $resource->location_id,
+                'category_id' => $resource->type->resource_category_id,
+                'reservation_date' => now()->addDay()->toDateString(),
+                'start_time' => '09:00',
+                'end_time' => '12:00',
+                'title' => 'SLT hall booking',
+                'purpose' => 'Team session',
+                'attendee_count' => 6,
+            ])
+            ->assertRedirect();
+
+        $this->assertTrue($owner->hasPermission('approvals.index'));
+        Notification::assertSentTo($owner, NewReservationPending::class);
+        Notification::assertNotSentTo($employee, NewReservationPending::class);
+    }
+
+    public function test_microsoft_slt_canteen_booking_still_notifies_kitchen(): void
+    {
+        Notification::fake();
+
+        $employee = User::factory()->role('slt_employee')->create();
+        $kitchen = User::factory()->role('canteen')->create();
+        $menu = MealMenu::query()->create([
+            'name' => 'Microsoft lunch',
+            'image_path' => 'meal-menus/ms-lunch.jpg',
+        ]);
+        $location = Location::factory()->create();
+
+        $this->actingAs($employee)
+            ->withSession(['auth_portal' => 'microsoft'])
+            ->post(route('canteen.store'), [
+                'reservation_name' => 'SLT team lunch',
+                'meal_type' => 'lunch',
+                'meal_menu_id' => $menu->id,
+                'location_id' => $location->id,
+                'reservation_date' => now()->addDay()->toDateString(),
+                'reservation_time' => '12:30',
+                'number_of_orders' => 8,
+                'order_details' => 'Rice and curry',
+            ])
+            ->assertRedirect();
+
+        Notification::assertSentTo($kitchen, NewCanteenReservationPending::class);
+        Notification::assertNotSentTo($employee, NewCanteenReservationPending::class);
     }
 
     public function test_booking_for_another_user_notifies_that_requester_not_the_creator(): void
@@ -165,6 +229,7 @@ class NotificationTest extends TestCase
             'reservation_date' => now()->addDay()->toDateString(),
             'start_time' => '09:00',
             'end_time' => '12:00',
+            'title' => 'Colleague workshop',
             'purpose' => 'Booked for colleague',
             'attendee_count' => 8,
         ])->assertRedirect();
@@ -197,6 +262,9 @@ class NotificationTest extends TestCase
             'cancellation_reason' => 'Changed my mind',
         ])->assertRedirect();
         Notification::assertNotSentTo($requester, ReservationCancelled::class);
+        Notification::assertSentTo($admin, ReservationCancelled::class);
+
+        Notification::fake();
 
         $theirs = Reservation::factory()->create([
             'requester_id' => $requester->id,
@@ -239,8 +307,59 @@ class NotificationTest extends TestCase
             'comment' => 'Looks good',
         ])->assertRedirect();
 
-        Notification::assertSentTo($requester, ReservationDecision::class);
+        Notification::assertSentToTimes($requester, ReservationDecision::class, 1);
+        Notification::assertSentTo($requester, ReservationDecision::class, function (ReservationDecision $notification) use ($requester) {
+            return $notification->toArray($requester)['icon'] === 'ti-circle-check';
+        });
         Notification::assertNotSentTo($approver, ReservationDecision::class);
+    }
+
+    public function test_change_request_notifies_the_employee_once(): void
+    {
+        Notification::fake();
+
+        $requester = User::factory()->role('slt_employee')->create();
+        $approver = User::factory()->role('resource_owner')->create();
+        $resource = Resource::factory()->create(['status' => 'active']);
+        $reservation = Reservation::factory()->create([
+            'requester_id' => $requester->id,
+            'created_by_user_id' => $requester->id,
+            'status' => ReservationStatus::PENDING_APPROVAL->value,
+            'location_id' => $resource->location_id,
+        ]);
+        ReservationItem::factory()->create([
+            'reservation_id' => $reservation->id,
+            'resource_id' => $resource->id,
+        ]);
+
+        $this->actingAs($approver)->post(route('approvals.decision', $reservation), [
+            'decision' => 'request_changes',
+            'comment' => 'Please adjust the time',
+        ])->assertRedirect();
+
+        Notification::assertSentToTimes($requester, ReservationDecision::class, 1);
+        Notification::assertNotSentTo($approver, ReservationDecision::class);
+    }
+
+    public function test_employee_canteen_cancel_notifies_kitchen(): void
+    {
+        Notification::fake();
+
+        $employee = User::factory()->role('slt_employee')->create();
+        $kitchen = User::factory()->role('canteen')->create();
+        $reservation = CanteenReservation::factory()->create([
+            'requested_by_user_id' => $employee->id,
+            'status' => 'pending',
+        ]);
+
+        $this->actingAs($employee)
+            ->delete(route('canteen.destroy', $reservation), [
+                'cancellation_reason' => 'Plans changed',
+            ])
+            ->assertRedirect();
+
+        Notification::assertSentTo($kitchen, CanteenReservationStatusUpdated::class);
+        Notification::assertNotSentTo($employee, CanteenReservationStatusUpdated::class);
     }
 
     public function test_canteen_create_notifies_kitchen_not_the_requester(): void
@@ -250,9 +369,17 @@ class NotificationTest extends TestCase
         $requester = User::factory()->role('slt_employee')->create();
         $kitchen = User::factory()->role('canteen')->create();
 
+        $menu = MealMenu::query()->create([
+            'name' => 'Notification lunch',
+            'image_path' => 'meal-menus/notify.jpg',
+        ]);
+        $location = Location::factory()->create();
+
         $this->actingAs($requester)->post(route('canteen.store'), [
             'reservation_name' => 'Team lunch',
             'meal_type' => 'lunch',
+            'meal_menu_id' => $menu->id,
+            'location_id' => $location->id,
             'reservation_date' => now()->addDay()->toDateString(),
             'reservation_time' => '12:30',
             'number_of_orders' => 12,
@@ -266,6 +393,8 @@ class NotificationTest extends TestCase
         $this->actingAs($requester)->post(route('canteen.store'), [
             'reservation_name' => 'Large event lunch',
             'meal_type' => 'event_catering',
+            'meal_menu_id' => $menu->id,
+            'location_id' => $location->id,
             'reservation_date' => now()->addDay()->toDateString(),
             'reservation_time' => '12:00',
             'number_of_orders' => (int) config('canteen.large_group_threshold') + 5,

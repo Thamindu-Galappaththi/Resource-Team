@@ -4,8 +4,6 @@
     const holidays = config.holidays || {};
 
     const resourceSelect = document.getElementById('resource_id');
-    const linkedWrap = document.getElementById('linkedWrap');
-    const linkedBox = document.getElementById('linkedResources');
     const availabilityAlert = document.getElementById('availabilityAlert');
     const holidayAlert = document.getElementById('holidayAlert');
     const submitBtn = document.getElementById('submitReservation');
@@ -41,80 +39,74 @@
     }
 
     function resourceLabel(resource) {
-        const serial = resource.serial_number ? ` (${resource.serial_number})` : '';
-        const location = resource.location_name ? ` — ${resource.location_name}` : '';
-        return `${resource.name_model}${serial}${location}`;
+        return resource.name_model || 'Resource';
+    }
+
+    function categoriesForLocation(locationId) {
+        if (!locationId) return [];
+        const seen = new Map();
+        (lookups.resources || []).forEach((resource) => {
+            if (String(resource.location_id) !== String(locationId) || !resource.category_id) return;
+            const id = String(resource.category_id);
+            if (seen.has(id)) return;
+            const name = resource.category_name
+                || (lookups.categories || []).find((category) => String(category.id) === id)?.name;
+            if (!name) return;
+            seen.set(id, { id: resource.category_id, name });
+        });
+        return [...seen.values()].sort((left, right) => left.name.localeCompare(right.name));
     }
 
     function filteredResources() {
         const locationId = window.RMSelect.getValue('location_id');
-        const categoryId = window.RMSelect.getValue('category_id');
-        if (!locationId || !categoryId) return [];
+        const categoryIds = window.RMSelect.getValues('category_id');
+        if (!locationId || !categoryIds.length) return [];
+        const allowed = new Set(categoryIds.map(String));
         return (lookups.resources || []).filter((resource) => {
             if (String(resource.location_id) !== String(locationId)) return false;
-            if (String(resource.category_id) !== String(categoryId)) return false;
-            return true;
+            return allowed.has(String(resource.category_id));
         });
     }
 
+    function refreshCategories() {
+        const locationId = window.RMSelect.getValue('location_id');
+        const rows = categoriesForLocation(locationId);
+        const keep = [
+            ...(config.prefillCategoryIds || []),
+            config.prefillCategoryId,
+            ...window.RMSelect.getValues('category_id'),
+        ].filter(Boolean).map(String);
+        window.RMSelect.setOptions(
+            'category_id',
+            rows.map((category) => ({ value: String(category.id), label: category.name })),
+            locationId ? 'Select categories' : 'Select a location first',
+            { disabled: !locationId, selected: keep }
+        );
+    }
+
     function selectedResourceIds() {
-        const ids = [];
-        if (resourceSelect.value) ids.push(resourceSelect.value);
-        linkedBox.querySelectorAll('input[name="resource_ids[]"]:checked').forEach((el) => ids.push(el.value));
-        return ids;
+        return window.RMSelect.getValues('resource_id');
     }
 
     function refreshResources() {
         const rows = filteredResources();
-        const current = resourceSelect.value || config.prefillResourceId || '';
+        const ready = Boolean(window.RMSelect.getValue('location_id') && window.RMSelect.getValues('category_id').length);
+        const keep = [
+            ...(config.prefillResourceIds || []),
+            config.prefillResourceId,
+            ...window.RMSelect.getValues('resource_id'),
+        ].filter(Boolean).map(String);
         window.RMSelect.setOptions(
             'resource_id',
             rows.map((resource) => ({ value: String(resource.id), label: resourceLabel(resource) })),
-            'Select a resource'
+            ready ? 'Select resources' : 'Select a location and category first',
+            { disabled: !ready, selected: keep }
         );
-        const stillVisible = rows.find((row) => String(row.id) === String(current));
-        if (stillVisible) {
-            window.RMSelect.setValue('resource_id', String(stillVisible.id), resourceLabel(stillVisible));
-        }
-        renderLinked();
         checkAvailability();
     }
 
-    function renderLinked() {
-        const resource = (lookups.resources || []).find((row) => String(row.id) === String(resourceSelect.value));
-        linkedBox.innerHTML = '';
-        if (!resource) {
-            linkedWrap.hidden = true;
-            return;
-        }
-
-        const linkedResources = (resource.linked_resources || []).filter((row) => row.status === 'active');
-        const linkedIds = linkedResources.map((row) => String(row.id));
-        const extraResources = (config.prefillResourceIds || [])
-            .map(String)
-            .filter((id) => id !== String(resource.id) && !linkedIds.includes(id))
-            .map((id) => (lookups.resources || []).find((row) => String(row.id) === id))
-            .filter(Boolean);
-
-        if (!linkedResources.length && !extraResources.length) {
-            linkedWrap.hidden = true;
-            return;
-        }
-
-        linkedWrap.hidden = false;
-        [...linkedResources, ...extraResources].forEach((linked) => {
-            const id = `linked-${linked.id}`;
-            const checked = (config.prefillResourceIds || []).map(String).includes(String(linked.id)) ? ' checked' : '';
-            linkedBox.insertAdjacentHTML('beforeend', `<label class="rv-linked-item" for="${id}">
-                <input class="form-check-input" type="checkbox" name="resource_ids[]" value="${linked.id}" id="${id}"${checked}>
-                <span>${linked.name_model}${linked.serial_number ? ` (${linked.serial_number})` : ''}</span>
-            </label>`);
-        });
-        linkedBox.querySelectorAll('input').forEach((el) => el.addEventListener('change', checkAvailability));
-    }
-
     function setAvailability(state, message) {
-        availabilityAlert.className = `rv-status ${state}`;
+        availabilityAlert.className = state === 'idle' ? 'rv-status' : `rv-status is-${state}`;
         const icons = { idle: 'ti-info-circle', ok: 'ti-circle-check', busy: 'ti-ban', warn: 'ti-alert-circle' };
         const icon = icons[state] || 'ti-info-circle';
         availabilityAlert.innerHTML = `<i class="ti ${icon}"></i><span>${message}</span>`;
@@ -165,6 +157,9 @@
         params.set('reservation_date', date);
         params.set('start_time', start);
         params.set('end_time', end);
+        if (config.ignoreReservationId) {
+            params.set('ignore_reservation_id', config.ignoreReservationId);
+        }
 
         try {
             const response = await fetch(`${config.availabilityUrl}?${params.toString()}`, {
@@ -174,7 +169,7 @@
             const data = await response.json();
             slotAvailable = Boolean(data.available);
             submitBtn.disabled = !slotAvailable;
-            setAvailability(slotAvailable ? 'ok' : 'busy', data.message || (slotAvailable ? 'This slot is available.' : 'Selected slot unavailable'));
+            setAvailability(slotAvailable ? 'ok' : 'busy', data.message || (slotAvailable ? 'This slot is available.' : 'This slot is not available.'));
         } catch (error) {
             if (error.name === 'AbortError') return;
             slotAvailable = true;
@@ -183,13 +178,12 @@
         }
     }
 
-    ['location_id', 'category_id'].forEach((id) => {
-        document.getElementById(id)?.addEventListener('change', refreshResources);
+    document.getElementById('location_id')?.addEventListener('change', () => {
+        refreshCategories();
+        refreshResources();
     });
-    resourceSelect.addEventListener('change', () => {
-        renderLinked();
-        checkAvailability();
-    });
+    document.getElementById('category_id')?.addEventListener('change', refreshResources);
+    resourceSelect.addEventListener('change', checkAvailability);
     ['reservation_date', 'start_time', 'end_time'].forEach((id) => {
         document.getElementById(id)?.addEventListener('change', checkAvailability);
         document.getElementById(id)?.addEventListener('input', checkAvailability);
@@ -197,23 +191,39 @@
 
     form?.addEventListener('submit', (event) => {
         const locationId = window.RMSelect.getValue('location_id');
-        const categoryId = window.RMSelect.getValue('category_id');
+        const categoryIds = window.RMSelect.getValues('category_id');
+        const resourceIds = window.RMSelect.getValues('resource_id');
+        const bookingType = document.getElementById('booking_type')?.value;
         if (!locationId) {
             event.preventDefault();
             showFlash('Select a location.');
             document.getElementById('location_id')?.closest('.cu-select')?.classList.add('is-invalid');
             return;
         }
-        if (!categoryId) {
+        if (!categoryIds.length) {
             event.preventDefault();
             showFlash('Select a resource category.');
             document.getElementById('category_id')?.closest('.cu-select')?.classList.add('is-invalid');
             return;
         }
-        if (!resourceSelect.value) {
+        if (!resourceIds.length) {
             event.preventDefault();
             showFlash('Select a resource.');
             document.getElementById('resource_id')?.closest('.cu-select')?.classList.add('is-invalid');
+            return;
+        }
+        if (!bookingType) {
+            event.preventDefault();
+            showFlash('Select a time range.');
+            document.getElementById('booking_type')?.closest('.cu-select')?.classList.add('is-invalid');
+            return;
+        }
+        const title = document.getElementById('title');
+        if (title && !title.value.trim()) {
+            event.preventDefault();
+            title.classList.add('is-invalid');
+            title.focus();
+            showFlash('Enter a reservation name.');
             return;
         }
         if (submitBtn.disabled || !slotAvailable) {
@@ -228,10 +238,6 @@
         const location = (lookups.locations || []).find((row) => String(row.id) === String(config.prefillLocationId));
         if (location) window.RMSelect.setValue('location_id', String(location.id), location.name);
     }
-    if (config.prefillCategoryId) {
-        const category = (lookups.categories || []).find((row) => String(row.id) === String(config.prefillCategoryId));
-        if (category) window.RMSelect.setValue('category_id', String(category.id), category.name);
-    }
-
+    refreshCategories();
     refreshResources();
 })();

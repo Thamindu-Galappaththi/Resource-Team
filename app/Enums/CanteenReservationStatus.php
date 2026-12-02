@@ -10,6 +10,7 @@ enum CanteenReservationStatus: string
     case REJECTED = 'rejected';
     case CANCELLED = 'cancelled';
     case COMPLETED = 'completed';
+    case EXPIRED = 'expired';
 
     public static function values(): array
     {
@@ -26,6 +27,11 @@ enum CanteenReservationStatus: string
         return [self::APPROVED->value, self::CONFIRMED->value];
     }
 
+    public static function calendarActive(): array
+    {
+        return [self::PENDING->value, ...self::accepted()];
+    }
+
     public function label(): string
     {
         return $this === self::CONFIRMED ? 'Approved' : ucfirst($this->value);
@@ -34,10 +40,11 @@ enum CanteenReservationStatus: string
     public function badgeClass(): string
     {
         return match ($this) {
-            self::APPROVED, self::CONFIRMED => 'bg-success-subtle text-success',
-            self::PENDING => 'bg-warning-subtle text-dark',
-            self::REJECTED, self::CANCELLED => 'bg-danger-subtle text-danger',
-            self::COMPLETED => 'bg-secondary-subtle text-secondary',
+            self::APPROVED, self::CONFIRMED => 'bg-success',
+            self::PENDING => 'bg-warning text-dark',
+            self::REJECTED, self::EXPIRED => 'bg-danger',
+            self::COMPLETED => 'bg-primary',
+            self::CANCELLED => 'bg-secondary',
         };
     }
 
@@ -49,6 +56,7 @@ enum CanteenReservationStatus: string
             self::REJECTED => 'rejected',
             self::CANCELLED => 'cancelled',
             self::COMPLETED => 'completed',
+            self::EXPIRED => 'expired',
         };
     }
 }

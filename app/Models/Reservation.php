@@ -26,11 +26,15 @@ class Reservation extends Model
         'title',
         'description',
         'purpose',
+        'lecturer_name',
+        'special_approval',
         'attendee_count',
         'reservation_date',
         'start_time',
         'end_time',
+        'booking_type',
         'status',
+        'reminder_for_date',
         'submitted_at',
         'approved_at',
         'cancelled_at',
@@ -43,11 +47,18 @@ class Reservation extends Model
     {
         return [
             'reservation_date' => 'date',
+            'reminder_for_date' => 'date',
             'submitted_at' => 'datetime',
             'approved_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'approval_archived_at' => 'datetime',
+            'special_approval' => 'boolean',
         ];
+    }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(ReservationDocument::class)->orderBy('id');
     }
 
     protected static function booted(): void
@@ -81,18 +92,27 @@ class Reservation extends Model
     public static function generateReference(?string $code = null): string
     {
         $prefix = ($code ?? config('reservations.reference_prefix', 'RRS')).'-'.now()->format('Y');
-        $latest = self::query()
-            ->where('reference', 'like', $prefix.'-%')
-            ->orderByDesc('id')
-            ->value('reference');
+        $query = self::query()->where('reference', 'like', $prefix.'-%');
 
+        if (self::query()->getConnection()->transactionLevel() > 0) {
+            $query->lockForUpdate();
+        }
+
+        $latest = $query->orderByDesc('id')->value('reference');
         $sequence = 1;
         if ($latest) {
             $parts = explode('-', $latest);
             $sequence = ((int) ($parts[2] ?? 0)) + 1;
         }
 
-        return sprintf('%s-%06d', $prefix, $sequence);
+        for ($offset = 0; $offset < 50; $offset++) {
+            $reference = sprintf('%s-%06d', $prefix, $sequence + $offset);
+            if (! self::query()->where('reference', $reference)->exists()) {
+                return $reference;
+            }
+        }
+
+        return sprintf('%s-%06d', $prefix, $sequence + 50);
     }
 
     public function requester(): BelongsTo
@@ -115,6 +135,11 @@ class Reservation extends Model
         return $this->hasMany(ReservationItem::class);
     }
 
+    public function resourcePaymentInvoice(): HasOne
+    {
+        return $this->hasOne(ResourcePaymentInvoice::class);
+    }
+
     public function hostelStay(): HasOne
     {
         return $this->hasOne(HostelStayDetail::class);
@@ -135,6 +160,33 @@ class Reservation extends Model
         return in_array($this->status, ReservationStatus::cancellable(), true);
     }
 
+    public function canBeEdited(): bool
+    {
+        return in_array($this->status, [
+            ReservationStatus::PENDING_APPROVAL->value,
+            ReservationStatus::CHANGES_REQUESTED->value,
+        ], true);
+    }
+
+    public function needsRequesterChanges(): bool
+    {
+        return $this->status === ReservationStatus::CHANGES_REQUESTED->value;
+    }
+
+    public function latestChangeRequestComment(): ?string
+    {
+        $entry = $this->relationLoaded('statusHistory')
+            ? $this->statusHistory
+                ->sortByDesc('created_at')
+                ->firstWhere('to_status', ReservationStatus::CHANGES_REQUESTED->value)
+            : $this->statusHistory()
+                ->where('to_status', ReservationStatus::CHANGES_REQUESTED->value)
+                ->latest('id')
+                ->first();
+
+        return filled($entry?->reason) ? $entry->reason : null;
+    }
+
     public function bookedItemStatusLabel($item = null): string
     {
         return $this->statusEnum()->label();
@@ -142,6 +194,16 @@ class Reservation extends Model
 
     public function destinationUrl(bool $forApprover = false): string
     {
+        if ($forApprover && $this->special_approval) {
+            return route('approvals.special', ['search' => $this->reference]);
+        }
+
+        if (! $forApprover && $this->needsRequesterChanges()) {
+            return $this->type === ReservationType::HOSTEL->value
+                ? route('hostel.edit', $this)
+                : route('reservations.edit', $this);
+        }
+
         if ($this->type === ReservationType::HOSTEL->value) {
             return route('hostel.show', $this);
         }
@@ -151,6 +213,32 @@ class Reservation extends Model
         }
 
         return route('reservations.show', $this);
+    }
+
+    /** Calendar label for a hostel item, e.g. "Welisara Hostel · Ladies · 2 beds". */
+    public function hostelItemLabel(ReservationItem $item): string
+    {
+        $name = $item->resource_name_snapshot ?: $item->resource?->name_model ?: 'Hostel';
+        if ($this->type !== \App\Enums\ReservationType::HOSTEL->value) {
+            return $name;
+        }
+        $beds = (int) round((float) $item->quantity);
+        $group = config('hostel.bed_groups.'.$this->hostelStay?->bed_group.'.short');
+
+        return implode(' · ', array_filter([$name, $group, $beds.' '.($beds === 1 ? 'bed' : 'beds')]));
+    }
+
+    /** Hostel rooms with the beds taken in each, e.g. "Welisara Ladies Room 01 (2 beds)". */
+    public function bedAllocationLabel(): string
+    {
+        return $this->items
+            ->filter(fn (ReservationItem $item) => filled($item->resource_name_snapshot))
+            ->map(function (ReservationItem $item) {
+                $beds = (int) round((float) $item->quantity);
+
+                return $item->resource_name_snapshot.' ('.$beds.' '.($beds === 1 ? 'bed' : 'beds').')';
+            })
+            ->implode(', ');
     }
 
     public function resourceNames(): string
@@ -166,6 +254,10 @@ class Reservation extends Model
     {
         if (! $user) {
             return $query->whereRaw('1 = 0');
+        }
+
+        if ($user->hidesHostelReservations()) {
+            $query->where('type', '!=', ReservationType::HOSTEL->value);
         }
 
         if ($user->hasPermission('approvals.index')
@@ -187,6 +279,15 @@ class Reservation extends Model
         });
     }
 
+    public function scopeForSpecialApprover(Builder $query, User $user): Builder
+    {
+        return match ($user->specialApprovalScope()) {
+            'all' => $query,
+            'hostel' => $query->where('type', ReservationType::HOSTEL->value),
+            default => $query->where('type', '!=', ReservationType::HOSTEL->value),
+        };
+    }
+
     public function scopeSearch(Builder $query, ?string $search): Builder
     {
         if (! filled($search)) {
@@ -198,7 +299,8 @@ class Reservation extends Model
                 ->orWhere('title', 'like', '%'.$search.'%')
                 ->orWhere('purpose', 'like', '%'.$search.'%')
                 ->orWhereHas('requester', fn (Builder $user) => $user->where('name', 'like', '%'.$search.'%'))
-                ->orWhereHas('hostelStay', fn (Builder $stay) => $stay->where('guest_name', 'like', '%'.$search.'%'))
+                ->orWhereHas('hostelStay', fn (Builder $stay) => $stay->where('guest_name', 'like', '%'.$search.'%')
+                    ->orWhere('employee_ids', 'like', '%'.$search.'%'))
                 ->orWhereHas('items', fn (Builder $item) => $item->where('resource_name_snapshot', 'like', '%'.$search.'%'));
         });
     }
@@ -229,10 +331,6 @@ class Reservation extends Model
             $query->whereHas('items.resource.type', function (Builder $type) use ($filters) {
                 $type->where('resource_category_id', $filters['resource_category_id']);
             });
-        }
-
-        if (($filters['room_type_id'] ?? null) !== null && $filters['room_type_id'] !== '') {
-            $query->whereHas('hostelStay', fn (Builder $stay) => $stay->where('room_type_id', $filters['room_type_id']));
         }
 
         if (($filters['check_in_from'] ?? null) !== null && $filters['check_in_from'] !== '') {

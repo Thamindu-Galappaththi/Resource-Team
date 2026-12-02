@@ -30,10 +30,20 @@ class ReservationDecision extends Notification
             'reservation_type' => $this->reservation->type,
             'approver' => $this->approver->name,
             'comment' => $this->comment,
-            'icon' => $status === ReservationStatus::REJECTED ? 'ti-calendar-x' : 'ti-calendar-check',
-            'title' => 'Reservation '.$status->label(),
+            'icon' => match ($status) {
+                ReservationStatus::REJECTED, ReservationStatus::CANCELLED => 'ti-calendar-off',
+                ReservationStatus::CHANGES_REQUESTED => 'ti-edit',
+                default => 'ti-circle-check',
+            },
+            'title' => match ($status) {
+                ReservationStatus::CHANGES_REQUESTED => 'Changes requested',
+                default => 'Reservation '.$status->label(),
+            },
             'url' => $this->reservation->destinationUrl(),
-            'message' => 'Reservation '.$this->reservation->reference.' is '.$status->label().'.',
+            'message' => match ($status) {
+                ReservationStatus::CHANGES_REQUESTED => 'Reservation '.$this->reservation->reference.' needs updates. '.$this->comment,
+                default => 'Reservation '.$this->reservation->reference.' is '.$status->label().'.',
+            },
         ];
     }
 }

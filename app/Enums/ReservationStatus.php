@@ -20,6 +20,20 @@ enum ReservationStatus: string
         return array_map(fn (self $case) => $case->value, self::cases());
     }
 
+    /** Statuses a reservation can actually be in. Draft is only a history step, and confirmed / in progress are never stored. */
+    public static function listFilters(): array
+    {
+        return [
+            self::PENDING_APPROVAL,
+            self::CHANGES_REQUESTED,
+            self::APPROVED,
+            self::COMPLETED,
+            self::REJECTED,
+            self::CANCELLED,
+            self::EXPIRED,
+        ];
+    }
+
     public function label(): string
     {
         return match ($this) {
@@ -52,6 +66,14 @@ enum ReservationStatus: string
         ];
     }
 
+    /** Resource slots are taken only after a booking is approved. */
+    public static function occupyingItemStatuses(): array
+    {
+        return [
+            ReservationItemStatus::CONFIRMED->value,
+        ];
+    }
+
     public static function cancellable(): array
     {
         return [
@@ -60,6 +82,17 @@ enum ReservationStatus: string
             self::APPROVED->value,
             self::CONFIRMED->value,
             self::CHANGES_REQUESTED->value,
+        ];
+    }
+
+    public static function calendarActive(): array
+    {
+        return [
+            self::PENDING_APPROVAL->value,
+            self::CHANGES_REQUESTED->value,
+            self::APPROVED->value,
+            self::CONFIRMED->value,
+            self::IN_PROGRESS->value,
         ];
     }
 }

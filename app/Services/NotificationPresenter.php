@@ -10,15 +10,21 @@ class NotificationPresenter
 {
     public const MESSAGE_LIMIT = 90;
 
+    private const ICON_ALIASES = [
+        'ti-calendar-check' => 'ti-circle-check',
+        'ti-calendar-x' => 'ti-calendar-off',
+    ];
+
     private const ICONS = [
         'NewUserCreated' => 'ti-user-plus',
         'ReservationCreated' => 'ti-calendar-plus',
         'NewReservationPending' => 'ti-calendar-time',
         'ReservationCancelled' => 'ti-calendar-off',
-        'ReservationDecision' => 'ti-calendar-event',
+        'ReservationDecision' => 'ti-circle-check',
         'CanteenReservationCreated' => 'ti-tools-kitchen-2',
         'NewCanteenReservationPending' => 'ti-tools-kitchen-2',
         'CanteenReservationStatusUpdated' => 'ti-tools-kitchen-2',
+        'NewHostelStudentRequest' => 'ti-school',
     ];
 
     private const TITLES = [
@@ -30,6 +36,7 @@ class NotificationPresenter
         'CanteenReservationCreated' => 'Canteen reservation',
         'NewCanteenReservationPending' => 'Canteen approval needed',
         'CanteenReservationStatusUpdated' => 'Canteen reservation update',
+        'NewHostelStudentRequest' => 'Student hostel request',
     ];
 
     /**
@@ -59,7 +66,7 @@ class NotificationPresenter
             'title' => $data['title'] ?? self::TITLES[$type] ?? 'Notification',
             'message' => Str::limit($fullMessage, self::MESSAGE_LIMIT),
             'full_message' => $fullMessage,
-            'icon' => $data['icon'] ?? self::ICONS[$type] ?? 'ti-bell',
+            'icon' => self::iconClass($data['icon'] ?? self::ICONS[$type] ?? 'ti-bell'),
             'url' => self::url($notification),
             'time' => $notification->created_at?->diffForHumans(),
             'created_at' => $notification->created_at?->toIso8601String(),
@@ -68,6 +75,13 @@ class NotificationPresenter
             'unread_url' => route('notifications.unread', $notification->id),
             'delete_url' => route('notifications.destroy', $notification->id),
         ];
+    }
+
+    private static function iconClass(string $icon): string
+    {
+        $icon = trim($icon);
+
+        return self::ICON_ALIASES[$icon] ?? $icon;
     }
 
     public static function url(DatabaseNotification $notification): ?string
@@ -87,10 +101,16 @@ class NotificationPresenter
                 'search' => $data['user_name'] ?? null,
             ])),
             'ReservationCreated', 'ReservationCancelled', 'ReservationDecision' => self::reservationShowUrl($reservationId, $reservationType, $reference),
-            'NewReservationPending' => self::pendingUrl($reservationId, $reservationType, $reference),
+            'NewReservationPending' => self::pendingUrl(
+                $reservationId,
+                $reservationType,
+                $reference,
+                (bool) ($data['special_approval'] ?? false)
+            ),
             'CanteenReservationCreated', 'NewCanteenReservationPending', 'CanteenReservationStatusUpdated' => $reservationId
                 ? route('canteen.show', $reservationId)
                 : route('canteen.index'),
+            'NewHostelStudentRequest' => route('hostel.student-requests.index', array_filter(['search' => $reference ?: null])),
             default => null,
         };
     }
@@ -111,8 +131,14 @@ class NotificationPresenter
             : route('reservations.show', $id);
     }
 
-    private static function pendingUrl(mixed $id, ?string $type, string $reference): string
+    private static function pendingUrl(mixed $id, ?string $type, string $reference, bool $special = false): string
     {
+        if ($special) {
+            return $reference !== ''
+                ? route('approvals.special', ['search' => $reference])
+                : route('approvals.special');
+        }
+
         if (self::isHostel($type, $reference)) {
             return $id ? route('hostel.show', $id) : route('hostel.index');
         }

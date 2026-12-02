@@ -8,6 +8,9 @@ use App\Models\Permission;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\Resource;
+use App\Models\ResourceCategory;
+use App\Models\ResourceType;
+use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -61,6 +64,33 @@ class RoleFunctionAccessTest extends TestCase
         'reports.view' => 'hide-menu">Reports',
     ];
 
+    /**
+     * Permissions a role may hold for page access, but should not appear as staff list tabs.
+     *
+     * @var array<string, list<string>>
+     */
+    private const SIDEBAR_HIDDEN = [
+        'slt_employee' => [
+            'reservations.calendar',
+            'reservations.create',
+            'reservations.index',
+            'hostel.create',
+            'canteen.create',
+        ],
+    ];
+
+    /**
+     * Staff list pages SLT employees can hold a permission for, but must not open.
+     *
+     * @var list<string>
+     */
+    private const SLT_DENIED_PAGES = [
+        'reservations.index',
+        'hostel.index',
+        'canteen.dashboard',
+        'canteen.index',
+    ];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -74,7 +104,10 @@ class RoleFunctionAccessTest extends TestCase
 
             foreach (self::PAGES as $route => $permission) {
                 $response = $this->actingAs($user)->get(route($route));
-                if ($this->roleHas($role, $permission)) {
+                $allowed = $this->roleHas($role, $permission)
+                    && ! ($role === 'slt_employee' && in_array($route, self::SLT_DENIED_PAGES, true));
+
+                if ($allowed) {
                     $this->assertEquals(200, $response->status(), "{$role} should open {$route}");
                 } else {
                     $this->assertEquals(403, $response->status(), "{$role} should be blocked from {$route}");
@@ -92,7 +125,9 @@ class RoleFunctionAccessTest extends TestCase
                 ->getContent();
 
             foreach (self::SIDEBAR as $permission => $marker) {
-                if ($this->roleHas($role, $permission)) {
+                $hidden = in_array($permission, self::SIDEBAR_HIDDEN[$role] ?? [], true);
+
+                if ($this->roleHas($role, $permission) && ! $hidden) {
                     $this->assertStringContainsString($marker, $html, "{$role} sidebar missing {$permission}");
                 } else {
                     $this->assertStringNotContainsString($marker, $html, "{$role} sidebar should hide {$permission}");
@@ -231,7 +266,7 @@ class RoleFunctionAccessTest extends TestCase
 
         $this->actingAs($employee)->post(route('reservations.cancel', $own), [
             'cancellation_reason' => 'Session moved',
-        ])->assertRedirect(route('reservations.index'));
+        ])->assertRedirect(route('reservations.mine'));
 
         $this->actingAs($employee)->post(route('reservations.cancel', $theirs), [
             'cancellation_reason' => 'Not mine',
@@ -240,7 +275,11 @@ class RoleFunctionAccessTest extends TestCase
 
     public function test_only_resource_managers_can_edit_and_delete_inventory(): void
     {
-        $resource = Resource::factory()->create(['status' => 'active', 'name_model' => 'Hall A']);
+        $resource = Resource::factory()->create([
+            'status' => 'active',
+            'name_model' => 'Hall A',
+            'location_id' => \App\Models\Location::query()->firstOrCreate(['name' => 'Welisara'])->id,
+        ]);
         $resource->load('type');
         $payload = [
             'category_id' => $resource->type->resource_category_id,
@@ -283,8 +322,16 @@ class RoleFunctionAccessTest extends TestCase
             ->getJson(route('reservations.calendar.events', $range))
             ->assertOk()
             ->json();
-        $this->assertTrue(collect($employeeEvents)->contains(fn ($event) => ($event['extendedProps']['reservationId'] ?? null) === $mine->id));
-        $this->assertFalse(collect($employeeEvents)->contains(fn ($event) => ($event['extendedProps']['reservationId'] ?? null) === $staff->id));
+        $employeeEvents = collect($employeeEvents);
+        $mineEvent = $employeeEvents->first(fn ($event) => ($event['extendedProps']['reservationId'] ?? null) === $mine->id);
+        $staffEvent = $employeeEvents->first(fn ($event) => ($event['extendedProps']['reservationId'] ?? null) === $staff->id);
+        $this->assertNotNull($mineEvent);
+        $this->assertNotNull($staffEvent);
+        $this->assertTrue($mineEvent['extendedProps']['mine'] ?? false);
+        $this->assertNotEmpty($mineEvent['extendedProps']['url'] ?? null);
+        $this->assertFalse($staffEvent['extendedProps']['mine'] ?? true);
+        $this->assertArrayHasKey('url', $staffEvent['extendedProps']);
+        $this->assertNull($staffEvent['extendedProps']['url']);
 
         $adminEvents = $this->actingAs($admin)
             ->getJson(route('reservations.calendar.events', $range))
@@ -343,6 +390,53 @@ class RoleFunctionAccessTest extends TestCase
             ->assertSee('Other Hall', false);
     }
 
+    public function test_resource_owner_does_not_see_hostel_reservations_on_index_or_calendar(): void
+    {
+        $owner = User::factory()->role('resource_owner')->create(['name' => 'Owned Lab Manager']);
+        $requester = User::factory()->role('slt_employee')->create();
+        $coordinator = User::factory()->role('coordinator')->create();
+        $hall = Resource::factory()->create(['status' => 'active', 'name_model' => 'Owned Hall']);
+        $hostelCategory = ResourceCategory::factory()->create(['name' => config('hostel.category_name')]);
+        $hostelType = ResourceType::factory()->create([
+            'resource_category_id' => $hostelCategory->id,
+            'name' => config('hostel.bed_type_name'),
+        ]);
+        $room = Resource::factory()->create([
+            'status' => 'active',
+            'name_model' => 'Welisara Single 101',
+            'resource_type_id' => $hostelType->id,
+        ]);
+
+        $normal = $this->pendingReservation($requester, $hall);
+        $hostel = $this->pendingReservation($coordinator, $room);
+        $hostel->update(['type' => ReservationType::HOSTEL->value]);
+        $stay = $hostel->items()->first();
+        $stay->update(['ends_at' => $stay->starts_at->copy()->addHours(61)]);
+
+        $this->actingAs($owner)
+            ->get(route('reservations.index'))
+            ->assertOk()
+            ->assertSee('Owned Hall')
+            ->assertDontSee('Welisara Single 101')
+            ->assertDontSee($hostel->reference);
+
+        $this->actingAs($owner)
+            ->get(route('reservations.show', $hostel))
+            ->assertForbidden();
+
+        $range = [
+            'start' => now()->subDay()->toIso8601String(),
+            'end' => now()->addMonths(2)->toIso8601String(),
+        ];
+        $events = collect($this->actingAs($owner)
+            ->getJson(route('reservations.calendar.events', $range))
+            ->assertOk()
+            ->json());
+
+        $this->assertTrue($events->contains(fn ($event) => ($event['extendedProps']['reservationId'] ?? null) === $normal->id));
+        $this->assertFalse($events->contains(fn ($event) => ($event['extendedProps']['reservationId'] ?? null) === $hostel->id));
+    }
+
     public function test_hostel_manager_sees_hostel_bookings_on_the_reservation_calendar(): void
     {
         $coordinator = User::factory()->role('coordinator')->create();
@@ -385,10 +479,75 @@ class RoleFunctionAccessTest extends TestCase
             ->assertForbidden();
         $this->actingAs(User::factory()->role('hostel_manager')->create())
             ->get(route('hostel.create'))
-            ->assertForbidden();
+            ->assertOk();
         $this->actingAs(User::factory()->role('coordinator')->create())
             ->get(route('hostel.create'))
             ->assertOk();
+    }
+
+    public function test_staff_portal_ignores_slt_employee_permissions_when_other_roles_are_assigned(): void
+    {
+        $hostel = Role::query()->where('slug', 'hostel_manager')->first();
+        $slt = Role::query()->where('slug', 'slt_employee')->first();
+        $management = Role::query()->where('slug', 'management')->first();
+
+        $user = User::factory()->role('hostel_manager')->create();
+        $user->roles()->sync(array_filter([$hostel?->id, $slt?->id]));
+
+        $html = $this->actingAs($user)
+            ->withSession(['auth_portal' => 'password'])
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('HOSTEL')
+            ->assertDontSee('Create Reservations')
+            ->assertDontSee('Create Canteen Reservation')
+            ->assertDontSee('PAYMENTS')
+            ->getContent();
+
+        $this->assertStringNotContainsString('nav-small-cap-text">CANTEEN', $html);
+
+        $this->actingAs($user)->withSession(['auth_portal' => 'password'])
+            ->get(route('reservations.create'))
+            ->assertForbidden();
+        $this->actingAs($user)->withSession(['auth_portal' => 'password'])
+            ->get(route('canteen.create'))
+            ->assertForbidden();
+        $this->actingAs($user)->withSession(['auth_portal' => 'password'])
+            ->get(route('hostel.index'))
+            ->assertOk();
+
+        $user->roles()->sync(array_filter([$hostel?->id, $slt?->id, $management?->id]));
+        $user = $user->fresh();
+
+        $this->actingAs($user)
+            ->withSession(['auth_portal' => 'password'])
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('HOSTEL')
+            ->assertSee('PAYMENTS')
+            ->assertSee('Reports')
+            ->assertDontSee('Create Canteen Reservation');
+
+        $this->actingAs($user)->withSession(['auth_portal' => 'password'])
+            ->get(route('reports.index'))
+            ->assertOk();
+        $this->actingAs($user)->withSession(['auth_portal' => 'password'])
+            ->get(route('canteen.create'))
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->withSession(['auth_portal' => 'microsoft'])
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('slt-hub', false)
+            ->assertDontSee('PAYMENTS');
+
+        $this->actingAs($user)->withSession(['auth_portal' => 'microsoft'])
+            ->get(route('reservations.create'))
+            ->assertOk();
+        $this->actingAs($user)->withSession(['auth_portal' => 'microsoft'])
+            ->get(route('hostel.index'))
+            ->assertForbidden();
     }
 
     private function roleHas(string $role, string $permission): bool

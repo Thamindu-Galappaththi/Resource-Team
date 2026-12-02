@@ -11,8 +11,12 @@ use App\Models\Location;
 use App\Models\Reservation;
 use App\Models\Resource;
 use App\Models\ResourceCategory;
+use App\Models\User;
 use App\Services\ReservationBookingService;
+use App\Services\ReservationDocumentStore;
+use App\Services\ReservationWeekSheetService;
 use App\Support\SriLankaHolidays;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -29,12 +33,15 @@ class ReservationController extends Controller
     {
         $this->authorize('viewAny', Reservation::class);
 
+        $filters = $this->indexFilterOptions();
+
         return $this->htmlPage('reservations.index', [
             'payload' => $this->indexPayload($request),
             'locations' => Location::query()->ordered()->get(),
-            'categories' => ResourceCategory::query()->orderBy('name')->get(),
-            'resources' => Resource::query()->orderBy('name_model')->get(['id', 'name_model', 'serial_number']),
-            'statuses' => ReservationStatus::cases(),
+            'categories' => $filters['categories'],
+            'resources' => $filters['resources'],
+            'filterCatalog' => $filters['filterCatalog'],
+            'statuses' => ReservationStatus::listFilters(),
         ]);
     }
 
@@ -45,6 +52,28 @@ class ReservationController extends Controller
         return $this->uncachedJson($this->indexPayload($request));
     }
 
+    public function weekSheet(Request $request, ReservationWeekSheetService $sheet): Response|View
+    {
+        $filters = $request->validate([
+            'format' => ['nullable', 'in:pdf,png'],
+            'week' => ['nullable', 'date'],
+        ]);
+        $payload = $sheet->payload($filters['week'] ?? null, $request->user());
+
+        if (($filters['format'] ?? 'pdf') === 'png') {
+            return view('reservations.week-sheet-image', $payload + [
+                'pdfUrl' => route('reservations.week-sheet', array_filter([
+                    'format' => 'pdf',
+                    'week' => $filters['week'] ?? null,
+                ])),
+            ]);
+        }
+
+        return Pdf::loadView('reservations.pdf.week-sheet', $payload)
+            ->setPaper('a4', 'landscape')
+            ->download($payload['filename'].'.pdf');
+    }
+
     public function create(Request $request): View
     {
         $this->authorize('create', Reservation::class);
@@ -52,7 +81,7 @@ class ReservationController extends Controller
         return view('reservations.create', $this->formLookups($request));
     }
 
-    public function store(StoreReservationRequest $request): RedirectResponse
+    public function store(StoreReservationRequest $request, ReservationDocumentStore $documents): RedirectResponse
     {
         $this->authorize('create', Reservation::class);
 
@@ -66,18 +95,86 @@ class ReservationController extends Controller
             return back()->withInput()->withErrors($exception->errors());
         }
 
+        $documents->attach($reservation, $request->file('special_documents'), $request->user());
+
         return redirect()
             ->route('reservations.show', $reservation)
-            ->with('success', 'Reservation submitted successfully and sent for approval.');
+            ->with('success', $reservation->special_approval
+                ? 'Reservation submitted successfully and sent for special approval.'
+                : 'Reservation submitted successfully and sent for approval.');
     }
 
     public function show(Reservation $reservation): View
     {
         $this->authorize('view', $reservation);
 
-        $reservation->load(['requester', 'createdBy', 'location', 'items.resource.type.category', 'statusHistory.actor']);
+        $reservation->load(['requester', 'createdBy', 'location', 'items.resource.type.category', 'statusHistory.actor', 'documents']);
 
         return view('reservations.show', compact('reservation'));
+    }
+
+    public function edit(Request $request, Reservation $reservation): View
+    {
+        abort_if($reservation->type === ReservationType::HOSTEL->value, 404);
+        $this->authorize('update', $reservation);
+        abort_unless($reservation->canBeEdited(), 403);
+
+        $reservation->load(['items.resource.type', 'documents', 'statusHistory']);
+        $primary = $reservation->items->first()?->resource;
+        $lookups = $this->formLookups($request);
+
+        return view('reservations.create', array_merge($lookups, [
+            'reservation' => $reservation,
+            'prefillDate' => old('reservation_date', $reservation->reservation_date?->toDateString() ?: $lookups['prefillDate']),
+            'prefillStart' => old('start_time', substr((string) $reservation->start_time, 0, 5)),
+            'prefillEnd' => old('end_time', substr((string) $reservation->end_time, 0, 5)),
+            'prefillResourceId' => old('resource_id', $primary?->id),
+            'prefillResourceIds' => collect(old('resource_ids', $reservation->items->pluck('resource_id')->all()))
+                ->filter(fn ($id) => is_scalar($id) && ctype_digit((string) $id))
+                ->map(fn ($id) => (string) $id)
+                ->unique()
+                ->values(),
+            'prefillLocationId' => old('location_id', $reservation->location_id ?: $primary?->location_id),
+            'prefillCategoryId' => old('category_id', $primary?->type?->resource_category_id),
+            'prefillCategoryIds' => collect(old('category_ids', $reservation->items
+                ->map(fn ($item) => $item->resource?->type?->resource_category_id)
+                ->filter()
+                ->all()))
+                ->map(fn ($id) => (string) $id)
+                ->unique()
+                ->values(),
+        ]));
+    }
+
+    public function update(StoreReservationRequest $request, Reservation $reservation, ReservationDocumentStore $documents): RedirectResponse
+    {
+        abort_if($reservation->type === ReservationType::HOSTEL->value, 404);
+        $this->authorize('update', $reservation);
+        abort_unless($reservation->canBeEdited(), 403);
+
+        $resubmitting = $reservation->needsRequesterChanges();
+
+        try {
+            $reservation = $this->bookings->updatePending($reservation, $request->validated(), $request->user());
+        } catch (ReservationConflictException $exception) {
+            return back()->withInput()->withErrors([
+                'start_time' => $exception->getMessage(),
+            ]);
+        } catch (ValidationException $exception) {
+            return back()->withInput()->withErrors($exception->errors());
+        }
+
+        $documents->attach($reservation, $request->file('special_documents'), $request->user());
+
+        $route = $request->user()?->usesSltEmployeeWorkspace()
+            ? 'reservations.mine'
+            : 'reservations.show';
+
+        return redirect()
+            ->route($route, $route === 'reservations.show' ? $reservation : [])
+            ->with('success', $resubmitting
+                ? 'Request updated and sent back for approval.'
+                : 'Reservation updated successfully.');
     }
 
     public function cancel(CancelReservationRequest $request, Reservation $reservation): RedirectResponse|JsonResponse
@@ -95,7 +192,7 @@ class ReservationController extends Controller
         }
 
         return redirect()
-            ->route('reservations.index')
+            ->route($request->user()?->usesSltEmployeeWorkspace() ? 'reservations.mine' : 'reservations.index')
             ->with('success', 'Reservation cancelled successfully.');
     }
 
@@ -126,33 +223,7 @@ class ReservationController extends Controller
     {
         $this->authorize('viewAny', Reservation::class);
 
-        $categories = ResourceCategory::query()->orderBy('name')->get();
-        $resources = Resource::query()
-            ->with('type:id,resource_category_id')
-            ->orderBy('name_model')
-            ->get(['id', 'name_model', 'location_id', 'resource_type_id']);
-
-        return $this->htmlPage('reservations.calendar', $this->calendarPayload($request) + [
-            'locations' => Location::query()->ordered()->get(),
-            'categories' => $categories,
-            'resources' => $resources,
-            'filterCatalog' => [
-                'categories' => $categories->map(fn (ResourceCategory $category) => [
-                    'id' => (string) $category->id,
-                    'name' => $category->name,
-                ])->values(),
-                'resources' => $resources->map(fn (Resource $resource) => [
-                    'id' => (string) $resource->id,
-                    'name' => $resource->name_model,
-                    'location_id' => (string) $resource->location_id,
-                    'category_id' => (string) ($resource->type?->resource_category_id ?? ''),
-                ])->values(),
-            ],
-            'statuses' => collect(ReservationStatus::cases())->reject(fn (ReservationStatus $status) => in_array($status, [
-                ReservationStatus::DRAFT,
-                ReservationStatus::CANCELLED,
-                ReservationStatus::REJECTED,
-            ], true))->values(),
+        return $this->htmlPage('reservations.calendar', $this->calendarPayload($request) + $this->calendarFilterOptions($request->user()) + [
             'canCreate' => $request->user()?->can('create', Reservation::class),
             'eventsUrl' => route('reservations.calendar.events'),
             'availabilityUrl' => route('reservations.availability'),
@@ -170,6 +241,7 @@ class ReservationController extends Controller
     public function calendarEvents(Request $request): JsonResponse
     {
         $this->authorize('viewAny', Reservation::class);
+        $this->bookings->expirePastPendingReservations();
         $filters = $request->validate([
             'start' => ['required', 'date'],
             'end' => ['required', 'date', 'after:start'],
@@ -183,15 +255,31 @@ class ReservationController extends Controller
 
         $rangeStart = Carbon::parse($filters['start'])->utc();
         $rangeEnd = Carbon::parse($filters['end'])->utc();
+        $visibleFrom = $this->sltCalendarVisibleFrom()?->copy()->utc();
+        if ($visibleFrom && $rangeEnd->lte($visibleFrom)) {
+            $holidays = collect(SriLankaHolidays::calendarEvents())->filter(function (array $event) use ($filters) {
+                $date = substr((string) ($event['start'] ?? ''), 0, 10);
+
+                return $date >= substr($filters['start'], 0, 10) && $date < substr($filters['end'], 0, 10);
+            });
+
+            return response()->json($holidays->values());
+        }
+        if ($visibleFrom && $rangeStart->lt($visibleFrom)) {
+            $rangeStart = $visibleFrom;
+        }
         $baseQuery = Reservation::query()
-            ->with(['requester', 'location', 'items.resource.type.category'])
+            ->with(['requester', 'location', 'hostelStay', 'items.resource.type.category'])
             ->where('status', '!=', ReservationStatus::DRAFT->value)
             ->whereHas('items', fn ($items) => $items->where('starts_at', '<', $rangeEnd)->where('ends_at', '>', $rangeStart));
-        $this->restrictToOwnUnlessStaff($baseQuery);
+        $this->restrictCalendarVisibility($baseQuery);
+        $this->excludeHostelForSlt($baseQuery);
+        $this->excludeInactiveForSlt($baseQuery);
 
         $visibleReservations = (clone $baseQuery)->get();
         $blockingStatuses = ReservationStatus::blockingItemStatuses();
-        $bookedItems = $visibleReservations->flatMap(fn (Reservation $reservation) =>
+        // Hostel stays share a location's beds; capacity per bed group is enforced when booking and approving.
+        $bookedItems = $visibleReservations->where('type', '!=', ReservationType::HOSTEL->value)->flatMap(fn (Reservation $reservation) =>
             $reservation->items
                 ->filter(fn ($item) => in_array($item->status, $blockingStatuses, true) && $item->starts_at && $item->ends_at)
                 ->map(fn ($item) => [
@@ -219,6 +307,13 @@ class ReservationController extends Controller
         $query = (clone $baseQuery)
             ->when($filters['location_id'] ?? null, fn ($q, $value) => $q->where('location_id', $value))
             ->when($filters['requester_id'] ?? null, fn ($q, $value) => $q->where('requester_id', $value))
+            ->when($this->sltCalendarFiltersRestrictToOwn($request, $filters), function ($q) use ($request) {
+                $user = $request->user();
+                $q->where(function ($own) use ($user) {
+                    $own->where('requester_id', $user->id)
+                        ->orWhere('created_by_user_id', $user->id);
+                });
+            })
             ->when($filters['status'] ?? null, fn ($q, $value) => $q->where('status', $value))
             ->when(($filters['resource_id'] ?? null) || ($filters['resource_type_id'] ?? null) || ($filters['resource_category_id'] ?? null), function ($q) use ($filters) {
                 $q->whereHas('items.resource', function ($resources) use ($filters) {
@@ -286,6 +381,7 @@ class ReservationController extends Controller
             'reservation_date' => ['required', 'date'],
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
+            'ignore_reservation_id' => ['nullable', 'integer', 'exists:reservations,id'],
         ]);
 
         try {
@@ -301,11 +397,11 @@ class ReservationController extends Controller
             ], 422);
         }
 
-        $conflict = $this->bookings->hasConflict($data['resource_ids'], $startsAt, $endsAt);
+        $conflict = $this->bookings->hasConflict($data['resource_ids'], $startsAt, $endsAt, $data['ignore_reservation_id'] ?? null);
 
         return response()->json([
             'available' => ! $conflict,
-            'message' => $conflict ? 'Selected slot unavailable' : 'This slot is available.',
+            'message' => $conflict ? 'This slot is not available.' : 'This slot is available.',
         ]);
     }
 
@@ -314,6 +410,8 @@ class ReservationController extends Controller
      */
     private function calendarPayload(Request $request): array
     {
+        $this->bookings->expirePastPendingReservations();
+
         $timezone = $this->bookings->timezone();
         $now = Carbon::now($timezone);
         $year = $request->filled('year') ? max(2000, min(2100, (int) $request->year)) : $now->year;
@@ -339,24 +437,36 @@ class ReservationController extends Controller
                 ReservationStatus::DRAFT->value,
             ]);
 
-        $this->restrictToOwnUnlessStaff($query);
+        $this->restrictCalendarVisibility($query);
+        $this->excludeHostelForSlt($query);
+        if ($this->sltCalendarFiltersRestrictToOwn($request, $filters)) {
+            $query->where(function ($own) use ($request) {
+                $user = $request->user();
+                $own->where('requester_id', $user->id)
+                    ->orWhere('created_by_user_id', $user->id);
+            });
+        }
         $query->filter($filters);
 
-        $calendarReservations = $query->orderBy('start_time')->get()->map(function (Reservation $reservation) {
+        $isSlt = $request->user()?->usesSltEmployeeWorkspace();
+        $calendarReservations = $query->orderBy('start_time')->get()->map(function (Reservation $reservation) use ($isSlt) {
+            $mine = $this->ownsCalendarReservation($reservation);
+
             return [
                 'id' => $reservation->id,
-                'reference' => $reservation->reference,
+                'reference' => ($mine || ! $isSlt) ? $reservation->reference : null,
                 'title' => $reservation->title,
-                'purpose' => $reservation->purpose,
+                'purpose' => ($mine || ! $isSlt) ? $reservation->purpose : null,
                 'status' => $reservation->status,
                 'status_label' => $reservation->statusEnum()->label(),
                 'reservation_date' => $reservation->reservation_date?->toDateString(),
                 'start_time' => substr((string) $reservation->start_time, 0, 5),
                 'end_time' => substr((string) $reservation->end_time, 0, 5),
-                'requester' => $reservation->requester?->name,
+                'requester' => ($mine || ! $isSlt) ? $reservation->requester?->name : null,
                 'location' => $reservation->location?->name,
                 'resources' => $reservation->resourceNames(),
-                'url' => route('reservations.show', $reservation),
+                'mine' => $mine,
+                'url' => $mine || ! $isSlt ? $this->calendarReservationUrl($reservation) : null,
             ];
         });
 
@@ -372,6 +482,9 @@ class ReservationController extends Controller
             $date = $currentDate->copy()->day($day);
             $iso = $date->toDateString();
             $dayItems = $byDate->get($iso, collect());
+            if ($isSlt && $iso < $now->toDateString()) {
+                $dayItems = collect();
+            }
 
             $holiday = $holidaysByDate[$iso] ?? null;
             $previewLimit = $holiday ? 1 : 2;
@@ -394,6 +507,14 @@ class ReservationController extends Controller
         }
 
         $todayKey = $now->toDateString();
+        $countedReservations = $isSlt
+            ? $calendarReservations->where('mine', true)
+            : $calendarReservations;
+        if ($isSlt) {
+            $countedReservations = $countedReservations->filter(
+                fn (array $row) => ($row['reservation_date'] ?? '') >= $todayKey
+            );
+        }
 
         return [
             'currentDate' => $currentDate,
@@ -407,10 +528,10 @@ class ReservationController extends Controller
             'reservationsByDate' => $byDate->map(fn ($items) => $items->values())->all(),
             'holidaysByDate' => $holidaysByDate,
             'stats' => [
-                'month' => $calendarReservations->count(),
-                'today' => $calendarReservations->where('reservation_date', $todayKey)->count(),
-                'pending' => $calendarReservations->where('status', ReservationStatus::PENDING_APPROVAL->value)->count(),
-                'approved' => $calendarReservations->whereIn('status', [
+                'month' => $countedReservations->count(),
+                'today' => $countedReservations->where('reservation_date', $todayKey)->count(),
+                'pending' => $countedReservations->where('status', ReservationStatus::PENDING_APPROVAL->value)->count(),
+                'approved' => $countedReservations->whereIn('status', [
                     ReservationStatus::APPROVED->value,
                     ReservationStatus::CONFIRMED->value,
                 ])->count(),
@@ -497,6 +618,40 @@ class ReservationController extends Controller
             ->contains(fn (string $key) => filled($request->input($key)));
     }
 
+    /**
+     * @return array{
+     *     categories: \Illuminate\Support\Collection<int, ResourceCategory>,
+     *     resources: \Illuminate\Support\Collection<int, Resource>,
+     *     filterCatalog: array{categories: \Illuminate\Support\Collection, resources: \Illuminate\Support\Collection}
+     * }
+     */
+    private function indexFilterOptions(): array
+    {
+        $categories = ResourceCategory::query()->orderBy('name')->get();
+        $resources = Resource::query()
+            ->with('type:id,resource_category_id')
+            ->orderBy('name_model')
+            ->get(['id', 'name_model', 'serial_number', 'location_id', 'resource_type_id']);
+        [$categories, $resources] = $this->excludeHostelCatalog(auth()->user(), $categories, $resources);
+
+        return [
+            'categories' => $categories,
+            'resources' => $resources,
+            'filterCatalog' => [
+                'categories' => $categories->map(fn (ResourceCategory $category) => [
+                    'id' => (string) $category->id,
+                    'name' => $category->name,
+                ])->values(),
+                'resources' => $resources->map(fn (Resource $resource) => [
+                    'id' => (string) $resource->id,
+                    'name' => $resource->name_model.($resource->serial_number ? ' ('.$resource->serial_number.')' : ''),
+                    'location_id' => (string) $resource->location_id,
+                    'category_id' => (string) ($resource->type?->resource_category_id ?? ''),
+                ])->values(),
+            ],
+        ];
+    }
+
     private function reservationListItem(Reservation $reservation, $user): array
     {
         $timezone = config('reservations.display_timezone', 'Asia/Colombo');
@@ -516,6 +671,7 @@ class ReservationController extends Controller
             'status' => $reservation->status,
             'status_label' => $reservation->statusEnum()->label(),
             'status_badge' => $reservation->statusEnum()->badgeClass(),
+            'special_approval' => (bool) $reservation->special_approval,
             'cancellation_reason' => $reservation->cancellation_reason,
             'can_view' => $user?->can('view', $reservation) ?? false,
             'can_cancel' => $user?->can('cancel', $reservation) ?? false,
@@ -523,6 +679,7 @@ class ReservationController extends Controller
             'items' => $reservation->items->map(fn ($item) => [
                 'name' => $item->resource_name_snapshot,
                 'category' => $item->resource?->type?->category?->name ?? '—',
+                'owner' => filled($item->resource?->resource_owner) ? $item->resource->resource_owner : null,
                 'status' => $reservation->bookedItemStatusLabel($item),
                 'status_badge' => $reservation->statusEnum()->badgeClass(),
             ])->values(),
@@ -550,6 +707,156 @@ class ReservationController extends Controller
         $query->visibleTo(auth()->user());
     }
 
+    private function restrictCalendarVisibility($query): void
+    {
+        if (auth()->user()?->usesSltEmployeeWorkspace()) {
+            return;
+        }
+
+        $this->restrictToOwnUnlessStaff($query);
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    private function sltCalendarFiltersRestrictToOwn(Request $request, array $filters): bool
+    {
+        if (! $request->user()?->usesSltEmployeeWorkspace()) {
+            return false;
+        }
+
+        return collect(['location_id', 'resource_category_id', 'resource_type_id', 'resource_id', 'status'])
+            ->contains(fn (string $key) => filled($filters[$key] ?? null));
+    }
+
+    /**
+     * @return array{
+     *     locations: \Illuminate\Support\Collection<int, Location>,
+     *     categories: \Illuminate\Support\Collection<int, ResourceCategory>,
+     *     resources: \Illuminate\Support\Collection<int, Resource>,
+     *     statuses: \Illuminate\Support\Collection<int, ReservationStatus>,
+     *     filterCatalog: array{categories: \Illuminate\Support\Collection, resources: \Illuminate\Support\Collection}
+     * }
+     */
+    private function calendarFilterOptions(?User $user): array
+    {
+        $statuses = collect(ReservationStatus::listFilters());
+
+        if ($user?->usesSltEmployeeWorkspace()) {
+            $own = Reservation::query()
+                ->with(['location', 'items.resource.type.category'])
+                ->where(function ($query) use ($user) {
+                    $query->where('requester_id', $user->id)
+                        ->orWhere('created_by_user_id', $user->id);
+                })
+                ->whereNotIn('type', [ReservationType::HOSTEL->value, ReservationType::CANTEEN->value])
+                ->whereNotIn('status', [
+                    ReservationStatus::DRAFT->value,
+                    ReservationStatus::CANCELLED->value,
+                    ReservationStatus::REJECTED->value,
+                ])
+                ->get();
+
+            $locationIds = $own->pluck('location_id')->filter()->unique()->values();
+            $resources = $own->flatMap(fn (Reservation $reservation) => $reservation->items
+                ->map(fn ($item) => $item->resource)
+                ->filter())
+                ->unique('id')
+                ->sortBy('name_model')
+                ->values();
+            $categoryIds = $resources->map(fn (Resource $resource) => $resource->type?->resource_category_id)
+                ->filter()
+                ->unique()
+                ->values();
+            $statusValues = $own->pluck('status')->unique()->values();
+
+            $locations = $locationIds->isEmpty()
+                ? collect()
+                : Location::query()->ordered()->whereIn('id', $locationIds)->get();
+            $categories = $categoryIds->isEmpty()
+                ? collect()
+                : ResourceCategory::query()->orderBy('name')->whereIn('id', $categoryIds)->get();
+            $statuses = $statuses
+                ->filter(fn (ReservationStatus $status) => $statusValues->contains($status->value))
+                ->values();
+        } else {
+            $categories = ResourceCategory::query()->orderBy('name')->get();
+            $resources = Resource::query()
+                ->with('type:id,resource_category_id')
+                ->orderBy('name_model')
+                ->get(['id', 'name_model', 'location_id', 'resource_type_id']);
+            $locations = Location::query()->forResources()->ordered()->get();
+            [$categories, $resources] = $this->excludeHostelCatalog($user, $categories, $resources);
+        }
+
+        return [
+            'locations' => $locations,
+            'categories' => $categories,
+            'resources' => $resources,
+            'statuses' => $statuses,
+            'filterCatalog' => [
+                'categories' => $categories->map(fn (ResourceCategory $category) => [
+                    'id' => (string) $category->id,
+                    'name' => $category->name,
+                ])->values(),
+                'resources' => $resources->map(fn (Resource $resource) => [
+                    'id' => (string) $resource->id,
+                    'name' => $resource->name_model,
+                    'location_id' => (string) $resource->location_id,
+                    'category_id' => (string) ($resource->type?->resource_category_id ?? ''),
+                ])->values(),
+            ],
+        ];
+    }
+
+    private function ownsCalendarReservation(Reservation $reservation): bool
+    {
+        $user = request()->user();
+
+        return $user !== null
+            && ((int) $reservation->requester_id === (int) $user->id
+                || (int) $reservation->created_by_user_id === (int) $user->id);
+    }
+
+    private function sltCalendarVisibleFrom(): ?Carbon
+    {
+        if (! request()->user()?->usesSltEmployeeWorkspace()) {
+            return null;
+        }
+
+        return Carbon::now($this->bookings->timezone())->startOfDay();
+    }
+
+    private function excludeHostelCatalog(?User $user, $categories, $resources): array
+    {
+        if (! $user?->hidesHostelReservations()) {
+            return [$categories, $resources];
+        }
+
+        $hostelCategory = (string) config('hostel.category_name');
+        $categories = $categories->filter(fn ($category) => $category->name !== $hostelCategory)->values();
+        $categoryIds = $categories->pluck('id');
+        $resources = $resources
+            ->filter(fn ($resource) => $categoryIds->contains($resource->type?->resource_category_id))
+            ->values();
+
+        return [$categories, $resources];
+    }
+
+    private function excludeHostelForSlt($query): void
+    {
+        if (auth()->user()?->usesSltEmployeeWorkspace()) {
+            $query->where('type', '!=', ReservationType::HOSTEL->value);
+        }
+    }
+
+    private function excludeInactiveForSlt($query): void
+    {
+        if (auth()->user()?->usesSltEmployeeWorkspace()) {
+            $query->whereIn('status', ReservationStatus::calendarActive());
+        }
+    }
+
     private function formLookups(Request $request): array
     {
         $today = now($this->bookings->timezone())->toDateString();
@@ -559,8 +866,8 @@ class ReservationController extends Controller
             'holidays' => SriLankaHolidays::indexedByDate(),
             'today' => $today,
             'prefillDate' => old('reservation_date', $request->query('date', $today)),
-            'prefillStart' => old('start_time', $request->query('start_time', '09:00')),
-            'prefillEnd' => old('end_time', $request->query('end_time', '10:00')),
+            'prefillStart' => old('start_time', $request->query('start_time', '')),
+            'prefillEnd' => old('end_time', $request->query('end_time', '')),
             'prefillResourceId' => old('resource_id', $request->query('resource_id')),
             'prefillResourceIds' => collect(old('resource_ids', $request->query('resource_ids', [])))
                 ->filter(fn ($id) => is_scalar($id) && ctype_digit((string) $id))
@@ -569,6 +876,12 @@ class ReservationController extends Controller
                 ->values(),
             'prefillLocationId' => old('location_id', $request->query('location_id')),
             'prefillCategoryId' => old('category_id', $request->query('category_id')),
+            'prefillCategoryIds' => collect(old('category_ids', $request->query('category_ids', [])))
+                ->when($request->query('category_id'), fn ($ids) => $ids->prepend($request->query('category_id')))
+                ->filter(fn ($id) => is_scalar($id) && ctype_digit((string) $id))
+                ->map(fn ($id) => (string) $id)
+                ->unique()
+                ->values(),
         ];
     }
 
@@ -577,9 +890,11 @@ class ReservationController extends Controller
      */
     private function bookingLookups(): array
     {
+        $hostelCategory = (string) config('hostel.category_name');
         $resources = Resource::query()
-            ->with(['type.category', 'location', 'linkedResources'])
+            ->with(['type.category', 'location', 'linkedResources.location', 'linkedFrom.location'])
             ->where('status', 'active')
+            ->whereDoesntHave('type.category', fn ($category) => $category->where('name', $hostelCategory))
             ->orderBy('name_model')
             ->get()
             ->map(fn (Resource $resource) => [
@@ -593,17 +908,22 @@ class ReservationController extends Controller
                 'category_name' => $resource->type?->category?->name,
                 'type_id' => $resource->resource_type_id,
                 'type_name' => $resource->type?->name,
-                'linked_resources' => $resource->linkedResources->map(fn (Resource $linked) => [
-                    'id' => $linked->id,
-                    'name_model' => $linked->name_model,
-                    'serial_number' => $linked->serial_number,
-                    'status' => $linked->status,
-                ])->values(),
+                'linked_resources' => $resource->linkedResources
+                    ->concat($resource->linkedFrom)
+                    ->unique('id')
+                    ->reject(fn (Resource $linked) => $linked->id === $resource->id || $linked->bed_counts !== null)
+                    ->map(fn (Resource $linked) => [
+                        'id' => $linked->id,
+                        'name_model' => $linked->name_model,
+                        'serial_number' => $linked->serial_number,
+                        'status' => $linked->status,
+                        'location_name' => $linked->location?->name,
+                    ])->values(),
             ]);
 
         return [
-            'locations' => Location::query()->ordered()->get(['id', 'name']),
-            'categories' => ResourceCategory::query()->orderBy('name')->get(['id', 'name']),
+            'locations' => Location::query()->forResources()->ordered()->get(['id', 'name']),
+            'categories' => ResourceCategory::query()->where('name', '!=', $hostelCategory)->orderBy('name')->get(['id', 'name']),
             'resources' => $resources,
         ];
     }
@@ -634,7 +954,15 @@ class ReservationController extends Controller
             ReservationStatus::COMPLETED->value => ['#4778d0', '#fff'],
             default => ['#d18b00', '#fff'],
         };
-        $resourceName = $item->resource_name_snapshot ?: $item->resource?->name_model ?: '—';
+        $resourceName = $reservation->type === ReservationType::HOSTEL->value
+            ? $reservation->hostelItemLabel($item)
+            : ($item->resource_name_snapshot ?: $item->resource?->name_model ?: '—');
+        $mine = $this->ownsCalendarReservation($reservation);
+        $isSlt = request()->user()?->usesSltEmployeeWorkspace();
+        $publicTitle = $reservation->location?->name ?: $resourceName;
+        $title = ($mine || ! $isSlt)
+            ? $reservation->reference.' · '.($reservation->title ?: $reservation->purpose)
+            : $publicTitle;
         $segments = [];
         $segmentStart = $start->copy();
 
@@ -652,29 +980,33 @@ class ReservationController extends Controller
 
                 $segments[] = [
                     'id' => $reservation->id.'-'.$item->id.'-'.$segmentStart->toDateString(),
-                    'title' => $reservation->reference.' · '.($reservation->title ?: $reservation->purpose),
+                    'title' => $title,
                     'start' => $visibleStart->toIso8601String(),
                     'end' => $visibleEnd->toIso8601String(),
                     'backgroundColor' => $conflict ? '#c0392b' : $color,
                     'borderColor' => $conflict ? '#a93226' : $color,
                     'textColor' => $textColor,
-                    'classNames' => $conflict ? ['reservation-conflict'] : [],
+                    'classNames' => array_values(array_filter([
+                        $conflict ? 'reservation-conflict' : null,
+                        $mine ? 'is-mine' : null,
+                    ])),
                     'extendedProps' => [
                         'reservationId' => $reservation->id,
-                        'reference' => $reservation->reference,
-                        'purpose' => $reservation->title ?: $reservation->purpose,
+                        'reference' => ($mine || ! $isSlt) ? $reservation->reference : null,
+                        'purpose' => ($mine || ! $isSlt) ? ($reservation->title ?: $reservation->purpose) : null,
                         'reservationStart' => $start->toIso8601String(),
                         'reservationEnd' => $end->toIso8601String(),
                         'resource' => $resourceName,
-                        'owner' => $reservation->requester?->name ?? 'Unknown',
+                        'owner' => ($mine || ! $isSlt) ? ($reservation->requester?->name ?? 'Unknown') : null,
                         'location' => $reservation->location?->name ?? '—',
                         'duration' => $duration,
                         'reservationType' => $reservation->type,
-                            'status' => $reservation->statusEnum()->label(),
-                            'statusKey' => $reservation->status,
-                            'statusValue' => $reservation->status,
-                            'conflict' => $conflict,
-                        'url' => $this->calendarReservationUrl($reservation),
+                        'status' => $reservation->statusEnum()->label(),
+                        'statusKey' => $reservation->status,
+                        'statusValue' => $reservation->status,
+                        'conflict' => $conflict,
+                        'mine' => $mine,
+                        'url' => ($mine || ! $isSlt) ? $this->calendarReservationUrl($reservation) : null,
                     ],
                 ];
             }

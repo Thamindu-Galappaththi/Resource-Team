@@ -65,11 +65,15 @@ document.addEventListener('DOMContentLoaded', () => {
         dateClick(info) {
             if (info.view.type !== 'dayGridMonth') return;
             const holiday = holidayOn(info.date);
+            const items = bookingsOn(info.date);
+            if (info.jsEvent?.target?.closest('.rc-month-more')) {
+                showDayEventList(info.date, holiday ? [holiday, ...items] : items);
+                return;
+            }
             if (info.jsEvent?.target?.closest('[data-holiday]')) {
                 if (holiday) showHolidayDialog(holiday);
                 return;
             }
-            const items = bookingsOn(info.date);
             if (!items.length && holiday) {
                 showHolidayDialog(holiday);
                 return;
@@ -392,9 +396,13 @@ document.addEventListener('DOMContentLoaded', () => {
             const details = event.extendedProps || {};
             const start = details.reservationStart ? new Date(details.reservationStart) : new Date(event.start);
             const end = details.reservationEnd ? new Date(details.reservationEnd) : new Date(event.end);
+            const name = escapeHtml(details.resource || event.title);
+            const resource = details.url
+                ? `<a class="rc-table-link" href="${escapeHtml(details.url)}">${name}</a>`
+                : name;
             const tr = document.createElement('tr');
             tr.innerHTML = `
-                <td>${escapeHtml(details.resource || event.title)}</td>
+                <td>${resource}</td>
                 <td>${formatStayDates(start, end)}</td>
                 <td>${formatStayTimes(start, end, details.duration, details.reservationType)}</td>
                 <td>${escapeHtml(details.owner || '—')}</td>
@@ -823,7 +831,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 return `<span class="rc-month-chip" style="background:${colors.background};color:${colors.text}" title="${escapeHtml(label)}">${escapeHtml(label)}</span>`;
             }).join('');
             summary.hidden = false;
-            summary.innerHTML = `${holidayChip}<div class="rc-month-chips">${chips}</div>${extra > 0 ? `<span class="rc-month-more">+${extra} more</span>` : ''}`;
+            summary.innerHTML = `${holidayChip}<div class="rc-month-chips">${chips}${extra > 0 ? `<span class="rc-month-more" role="button" tabindex="0">+${extra} more</span>` : ''}</div>`;
+            const more = summary.querySelector('.rc-month-more');
+            if (!more) return;
+            const stop = (event) => event.stopPropagation();
+            more.addEventListener('pointerdown', stop);
+            more.addEventListener('mousedown', stop);
+            more.addEventListener('click', (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                showDayEventList(date, holiday ? [holiday, ...items] : items);
+            });
         });
     }
 
@@ -936,6 +954,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (cancelButton) cancelButton.hidden = !details.canCancel;
         modal.classList.add('show');
         modal.setAttribute('aria-hidden', 'false');
+        window.RMScrollLock?.lock();
     }
 
     async function editReservation(details) {
@@ -1024,6 +1043,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function closeReservationModal() {
         modal.classList.remove('show');
         modal.setAttribute('aria-hidden', 'true');
+        window.RMScrollLock?.unlock();
     }
 
     function showSchedulerPopover(content, x, y) {
@@ -1077,9 +1097,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 : 'rc-badge-cancelled';
         return `<span class="rc-badge ${cls}">${escapeHtml(label || statusValue || '—')}</span>`;
     }
+    function asLocalDate(value) {
+        if (value instanceof Date) return value;
+        const match = String(value ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (match) return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+        return new Date(value);
+    }
+
     function formatDate(date) {
-        if (!date || Number.isNaN(date.getTime())) return '—';
-        return date.toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
+        const value = asLocalDate(date);
+        if (!date || Number.isNaN(value.getTime())) return '—';
+        return value.toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
     }
     function formatEventClock(date) {
         if (!date || Number.isNaN(date.getTime())) return '—';

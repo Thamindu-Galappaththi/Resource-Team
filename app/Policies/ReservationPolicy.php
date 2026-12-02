@@ -69,12 +69,17 @@ class ReservationPolicy
     {
         return $reservation->type === \App\Enums\ReservationType::HOSTEL->value
             && $reservation->status === \App\Enums\ReservationStatus::PENDING_APPROVAL->value
+            && ! $reservation->special_approval
             && ($user->hasRole('developer', 'super_admin', 'admin', 'hostel_manager')
                 || $user->hasPermission('hostel.manage'));
     }
 
     public function view(User $user, Reservation $reservation): bool
     {
+        if ($reservation->type === \App\Enums\ReservationType::HOSTEL->value && $user->hidesHostelReservations()) {
+            return false;
+        }
+
         if ($user->hasPermission('approvals.index')
             || $user->hasRole('developer', 'coordinator', 'resource_owner', 'management')) {
             return true;
@@ -87,6 +92,16 @@ class ReservationPolicy
     public function create(User $user): bool
     {
         return $user->hasPermission('reservations.create');
+    }
+
+    public function update(User $user, Reservation $reservation): bool
+    {
+        if (! $reservation->canBeEdited()) {
+            return false;
+        }
+
+        return $user->id === $reservation->requester_id
+            || $user->id === $reservation->created_by_user_id;
     }
 
     public function cancel(User $user, Reservation $reservation): bool

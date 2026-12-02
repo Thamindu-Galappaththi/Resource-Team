@@ -19,6 +19,12 @@ return [
         'client_secret' => env('MICROSOFT_CLIENT_SECRET'),
         'tenant' => env('MICROSOFT_TENANT', 'organizations'),
         'redirect' => env('MICROSOFT_REDIRECT_URI'),
+        'proxy' => env('MICROSOFT_HTTP_PROXY', env('HTTPS_PROXY', env('HTTP_PROXY'))),
+        'ca_bundle' => env('MICROSOFT_CA_BUNDLE'),
+        'allowed_domains' => array_values(array_filter(array_map(
+            fn (string $domain) => strtolower(trim($domain)),
+            explode(',', (string) env('MICROSOFT_ALLOWED_DOMAINS', 'slt.lk,slt.com.lk'))
+        ))),
     ],
 
     'slt_erp' => [

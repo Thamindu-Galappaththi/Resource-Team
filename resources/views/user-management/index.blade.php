@@ -136,7 +136,7 @@
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body">
+                <div class="modal-body">
                 <section class="mb-4">
                     <h2 class="h5 mb-3">Employee details</h2>
                     <div class="row g-3">
@@ -192,7 +192,7 @@
             </div>
         </div>
     </div>
-</div>
+                    </div>
 
 <div class="modal fade um-modal cu-page" id="editUserModal" tabindex="-1" aria-labelledby="editUserModalLabel"
     aria-hidden="true">
@@ -259,9 +259,9 @@
                                 <div class="invalid-feedback" id="editNameError"></div>
                             </div>
                             <div class="col-12 col-md-6">
-                                <label for="editNic" class="form-label">NIC <span class="text-danger">*</span></label>
+                                <label for="editNic" class="form-label">NIC</label>
                                 <input type="text" name="nic" id="editNic" class="form-control"
-                                    placeholder="e.g. 962664303V or 199012345678" required maxlength="12">
+                                    placeholder="e.g. 962664303V or 199012345678" maxlength="12">
                                 <div class="invalid-feedback" id="editNicError"></div>
                             </div>
                             <div class="col-12 col-md-6">
@@ -438,6 +438,6 @@ window.UM = {
     errors: @json(session('edit_user_id') ? $errors->toArray() : []),
 };
 </script>
-<script src="{{ asset('js/user-management.js') }}?v=16"></script>
+<script src="{{ asset('js/user-management.js') }}?v=18"></script>
 @endpush
 @endsection

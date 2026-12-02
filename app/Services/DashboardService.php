@@ -7,7 +7,6 @@ use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
 use App\Enums\ReservationType;
 use App\Models\CanteenReservation;
-use App\Models\HostelStayDetail;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\Resource;
@@ -57,6 +56,105 @@ class DashboardService
             'subtitle' => $meta['subtitle'] ?? '',
             'as_of' => $this->now()->format('D, d M Y'),
         ], $body);
+    }
+
+    public function sltHub(User $user): array
+    {
+        $user->loadMissing('role');
+        $meta = config('rbac.dashboards.slt_employee', [
+            'title' => 'Resource Reservation System',
+            'subtitle' => 'Choose a reservation type to get started.',
+        ]);
+
+        $resources = Reservation::query()
+            ->where(function (Builder $query) use ($user) {
+                $query->where('requester_id', $user->id)->orWhere('created_by_user_id', $user->id);
+            })
+            ->whereNotIn('type', [ReservationType::HOSTEL->value, ReservationType::CANTEEN->value]);
+
+        $hostel = Reservation::query()
+            ->where(function (Builder $query) use ($user) {
+                $query->where('requester_id', $user->id)->orWhere('created_by_user_id', $user->id);
+            })
+            ->where('type', ReservationType::HOSTEL->value);
+
+        $canteen = CanteenReservation::query()->where('requested_by_user_id', $user->id);
+
+        return [
+            'user' => $user,
+            'role' => $user->role,
+            'title' => $meta['title'] ?? 'Resource Reservation System',
+            'subtitle' => $meta['subtitle'] ?? 'Choose a reservation type to get started.',
+            'as_of' => $this->now()->format('D, d M Y'),
+            'slides' => [
+                [
+                    'src' => asset('images/dashboard/slt-hub-bg.jpg'),
+                    'caption' => 'One workspace for every reservation',
+                ],
+                [
+                    'src' => asset('images/dashboard/slt-card-resource.jpg'),
+                    'caption' => 'Halls, labs and equipment',
+                ],
+                [
+                    'src' => asset('images/dashboard/slt-card-hostel.jpg'),
+                    'caption' => 'Hostel stays for guests and staff',
+                ],
+                [
+                    'src' => asset('images/dashboard/slt-card-canteen.jpg'),
+                    'caption' => 'Meals and catering for your team',
+                ],
+            ],
+            'cards' => [
+                [
+                    'key' => 'resource',
+                    'kicker' => 'Halls, labs & equipment',
+                    'title' => 'Normal Reservation',
+                    'blurb' => 'Reserve institute rooms, labs, and equipment for training and events.',
+                    'image' => asset('images/dashboard/slt-card-resource.jpg'),
+                    'accent' => '#0b3d91',
+                    'href' => route('reservations.home'),
+                    'count' => (clone $resources)->count(),
+                    'pending' => (clone $resources)->where('status', ReservationStatus::PENDING_APPROVAL->value)->count(),
+                    'actions' => [
+                        ['key' => 'calendar', 'label' => 'Reservation Calendar', 'href' => route('reservations.calendar'), 'icon' => 'ti ti-calendar', 'variant' => 'ghost'],
+                        ['key' => 'create', 'label' => 'Create Reservation', 'href' => route('reservations.create'), 'icon' => 'ti ti-plus', 'variant' => 'solid'],
+                        ['key' => 'requests', 'label' => 'My Requests', 'href' => route('reservations.mine'), 'icon' => 'ti ti-list', 'variant' => 'ghost'],
+                    ],
+                ],
+                [
+                    'key' => 'hostel',
+                    'kicker' => 'Guest stays',
+                    'title' => 'Hostel Reservation',
+                    'blurb' => 'Request a hostel stay for visitors and staff accommodation.',
+                    'image' => asset('images/dashboard/slt-card-hostel.jpg'),
+                    'accent' => '#0f766e',
+                    'href' => route('hostel.home'),
+                    'count' => (clone $hostel)->count(),
+                    'pending' => (clone $hostel)->where('status', ReservationStatus::PENDING_APPROVAL->value)->count(),
+                    'actions' => [
+                        ['key' => 'calendar', 'label' => 'Reservation Calendar', 'href' => route('hostel.calendar'), 'icon' => 'ti ti-calendar', 'variant' => 'ghost'],
+                        ['key' => 'create', 'label' => 'Create Reservation', 'href' => route('hostel.create'), 'icon' => 'ti ti-plus', 'variant' => 'solid'],
+                        ['key' => 'requests', 'label' => 'My Requests', 'href' => route('hostel.mine'), 'icon' => 'ti ti-list', 'variant' => 'ghost'],
+                    ],
+                ],
+                [
+                    'key' => 'canteen',
+                    'kicker' => 'Meals & catering',
+                    'title' => 'Canteen Reservation',
+                    'blurb' => 'Order meals or event catering for your group from the canteen.',
+                    'image' => asset('images/dashboard/slt-card-canteen.jpg'),
+                    'accent' => '#c2410c',
+                    'href' => route('canteen.home'),
+                    'count' => (clone $canteen)->count(),
+                    'pending' => (clone $canteen)->where('status', CanteenReservationStatus::PENDING->value)->count(),
+                    'actions' => [
+                        ['key' => 'calendar', 'label' => 'Reservation Calendar', 'href' => route('canteen.calendar'), 'icon' => 'ti ti-calendar', 'variant' => 'ghost'],
+                        ['key' => 'create', 'label' => 'Create Reservation', 'href' => route('canteen.create'), 'icon' => 'ti ti-plus', 'variant' => 'solid'],
+                        ['key' => 'requests', 'label' => 'My Requests', 'href' => route('canteen.mine'), 'icon' => 'ti ti-list', 'variant' => 'ghost'],
+                    ],
+                ],
+            ],
+        ];
     }
 
     private function developer(User $user): array
@@ -189,30 +287,40 @@ class DashboardService
 
     private function resourceOwner(User $user): array
     {
-        $pending = Reservation::query()->where('status', ReservationStatus::PENDING_APPROVAL->value)->count();
-        $approvedWeek = Reservation::query()
-            ->whereIn('status', [ReservationStatus::APPROVED->value, ReservationStatus::CONFIRMED->value])
-            ->where('reservation_date', '>=', $this->today()->copy()->subDays(6)->toDateString())
-            ->count();
+        $pendingQuery = Reservation::query()
+            ->where('status', ReservationStatus::PENDING_APPROVAL->value)
+            ->where('special_approval', false)
+            ->where('type', '!=', ReservationType::HOSTEL->value);
+        $pending = (clone $pendingQuery)->count();
+        $weekSheet = app(ReservationWeekSheetService::class)->payload(null, $user);
+        $approvedWeek = $weekSheet['rows']->count();
 
         return [
             'kpis' => [
                 $this->kpi('Resources', Resource::query()->count(), Resource::query()->where('status', 'active')->count().' active', 'ti ti-building', 'primary', $this->url($user, 'resources.index', 'resources.index')),
                 $this->kpi('Pending approvals', $pending, 'Decisions needed', 'ti ti-clock-hour-4', 'warning', $this->url($user, 'approvals.index', 'approvals.index')),
-                $this->kpi('Approved this week', $approvedWeek, 'Bookings cleared', 'ti ti-circle-check', 'success'),
+                $this->kpi('Approved this week', $approvedWeek, 'Bookings on the week sheet', 'ti ti-circle-check', 'success'),
                 $this->kpi('Maintenance', Resource::query()->where('status', 'under_maintenance')->count(), 'Unavailable assets', 'ti ti-tool', 'danger', $this->url($user, 'resources.index', 'resources.index')),
             ],
             'actions' => $this->actions($user, [
                 ['Approvals', 'ti ti-clipboard-check', 'approvals.index', 'approvals.index', 'primary'],
+                ['Special approvals', 'ti ti-shield-lock', 'approvals.special', 'approvals.special', 'outline'],
                 ['Resources', 'ti ti-building', 'resources.index', 'resources.index', 'outline'],
                 ['Resource calendar', 'ti ti-calendar', 'resources.calendar', 'resources.calendar', 'outline'],
                 ['Reservations', 'ti ti-list', 'reservations.index', 'reservations.index', 'outline'],
             ]),
+            'weekSheet' => $user->hasPermission('reservations.week_sheet') ? [
+                'label' => $weekSheet['label'],
+                'count' => $approvedWeek,
+                'specialCount' => $weekSheet['specialCount'],
+                'pdfUrl' => $this->url($user, 'reservations.week_sheet', 'reservations.week-sheet', ['format' => 'pdf']),
+                'pngUrl' => $this->url($user, 'reservations.week_sheet', 'reservations.week-sheet', ['format' => 'png']),
+            ] : null,
             'chart' => $this->reservationChart(Reservation::query(), 'Usage this week'),
             'breakdown' => $this->statusBreakdown(Reservation::query(), 'Request outcomes'),
             'queue' => $this->reservationList(
                 $user,
-                Reservation::query()->where('status', ReservationStatus::PENDING_APPROVAL->value)->latest('id'),
+                (clone $pendingQuery)->latest('id'),
                 'Waiting for you',
                 'No pending resource requests.'
             ),
@@ -326,6 +434,8 @@ class DashboardService
 
     private function canteen(User $user): array
     {
+        CanteenReservation::expirePastPending();
+
         $today = $this->today()->toDateString();
         $orders = CanteenReservation::query();
         $todayOrders = (clone $orders)->whereDate('reservation_date', $today);
@@ -359,7 +469,11 @@ class DashboardService
             'breakdown' => $this->canteenStatusBreakdown(),
             'queue' => $this->canteenList(
                 $user,
-                CanteenReservation::query()->where('status', CanteenReservationStatus::PENDING->value)->latest('id'),
+                CanteenReservation::query()
+                    ->where('status', CanteenReservationStatus::PENDING->value)
+                    ->whereDate('reservation_date', '>=', $today)
+                    ->orderBy('reservation_date')
+                    ->orderBy('reservation_time'),
                 'Orders to confirm',
                 'No pending canteen orders.'
             ),
@@ -377,8 +491,8 @@ class DashboardService
     {
         $today = $this->today();
         $hostel = Reservation::query()->where('type', ReservationType::HOSTEL->value);
-        $rooms = Resource::query()->hostelRooms()->count();
-        $occupied = ReservationItem::query()
+        $rooms = (int) Resource::query()->hostelRooms()->sum('bed_count');
+        $occupied = (int) round((float) ReservationItem::query()
             ->whereHas('reservation', function (Builder $query) {
                 $query->where('type', ReservationType::HOSTEL->value)
                     ->whereIn('status', [
@@ -389,33 +503,48 @@ class DashboardService
             })
             ->where('starts_at', '<=', now())
             ->where('ends_at', '>', now())
-            ->distinct()
-            ->count('resource_id');
-        $pending = (clone $hostel)->where('status', ReservationStatus::PENDING_APPROVAL->value)->count();
-        $checkIns = HostelStayDetail::query()
-            ->whereDate('check_in_at', $today->toDateString())
-            ->whereHas('reservation', fn (Builder $query) => $query->whereNotIn('status', [
-                ReservationStatus::CANCELLED->value,
-                ReservationStatus::REJECTED->value,
-            ]))
+            ->whereHas('resource', fn (Builder $query) => $query->hostelRooms())
+            ->sum('quantity'));
+        $pending = (clone $hostel)
+            ->where('status', ReservationStatus::PENDING_APPROVAL->value)
+            ->where('special_approval', false)
+            ->count();
+        $todayStart = $today->copy()->utc();
+        $todayEnd = $today->copy()->addDay()->utc();
+        $checkIns = Reservation::query()
+            ->where('type', ReservationType::HOSTEL->value)
+            ->whereIn('status', [
+                ReservationStatus::APPROVED->value,
+                ReservationStatus::CONFIRMED->value,
+                ReservationStatus::IN_PROGRESS->value,
+            ])
+            ->whereHas('hostelStay', fn (Builder $stay) => $stay
+                ->where('check_in_at', '>=', $todayStart)
+                ->where('check_in_at', '<', $todayEnd))
             ->count();
 
         return [
             'kpis' => [
-                $this->kpi('Rooms ready', $rooms, 'Active hostel rooms', 'ti ti-bed', 'primary', $this->url($user, 'hostel.index', 'hostel.index')),
-                $this->kpi('Occupied now', $occupied, $rooms ? round(100 * $occupied / max(1, $rooms)).'% occupancy' : 'No rooms configured', 'ti ti-door', 'info'),
+                $this->kpi('Beds ready', $rooms, 'Active hostel beds', 'ti ti-bed', 'primary', $this->url($user, 'hostel.index', 'hostel.index')),
+                $this->kpi('Beds in use', $occupied, $rooms ? round(100 * $occupied / max(1, $rooms)).'% occupancy' : 'No beds configured', 'ti ti-door', 'info'),
                 $this->kpi('Pending stays', $pending, 'Need a decision', 'ti ti-clock', 'warning', $this->url($user, 'hostel.index', 'hostel.index')),
                 $this->kpi('Check-ins today', $checkIns, 'Arrivals', 'ti ti-login', 'success'),
             ],
             'actions' => $this->actions($user, [
                 ['Hostel bookings', 'ti ti-bed', 'hostel.index', 'hostel.index', 'primary'],
+                ['Special approvals', 'ti ti-shield-lock', 'approvals.special', 'approvals.special', 'outline'],
+                ['Create hostel reservation', 'ti ti-plus', 'hostel.create', 'hostel.create', 'outline'],
+                ['Today\'s guest list (PDF)', 'ti ti-download', 'hostel.manage', 'hostel.gate-list', 'outline'],
                 ['Calendar', 'ti ti-calendar', 'reservations.calendar', 'reservations.calendar', 'outline'],
             ]),
             'chart' => $this->reservationChart((clone $hostel), 'Hostel stays this week'),
             'breakdown' => $this->statusBreakdown((clone $hostel), 'Stay status'),
             'queue' => $this->reservationList(
                 $user,
-                (clone $hostel)->where('status', ReservationStatus::PENDING_APPROVAL->value)->latest('id'),
+                (clone $hostel)
+                    ->where('status', ReservationStatus::PENDING_APPROVAL->value)
+                    ->where('special_approval', false)
+                    ->latest('id'),
                 'Pending hostel requests',
                 'No pending hostel bookings.',
                 true
@@ -430,6 +559,12 @@ class DashboardService
                 true
             ),
             'spotlight' => null,
+            'bedMap' => [
+                'date' => $today->toDateString(),
+                'url' => route('hostel.bed-map'),
+                'gateListUrl' => $user->hasPermission('hostel.manage') ? route('hostel.gate-list') : null,
+                'locations' => app(HostelBedCapacity::class)->bedMap($this->now()),
+            ],
         ];
     }
 
@@ -638,18 +773,33 @@ class DashboardService
     private function canteenStatusBreakdown(): array
     {
         $counts = CanteenReservation::query()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
-        $total = max(1, (int) $counts->sum());
-        $items = [];
+        $grouped = [];
+
         foreach ($counts as $status => $value) {
+            $enum = CanteenReservationStatus::tryFrom((string) $status);
+            $label = $enum?->label() ?? ucfirst(str_replace('_', ' ', (string) $status));
+            $tone = match ($status) {
+                CanteenReservationStatus::APPROVED->value, CanteenReservationStatus::CONFIRMED->value, CanteenReservationStatus::COMPLETED->value => 'success',
+                CanteenReservationStatus::PENDING->value => 'warning',
+                default => 'danger',
+            };
+
+            if (! isset($grouped[$label])) {
+                $grouped[$label] = ['label' => $label, 'value' => 0, 'tone' => $tone];
+            }
+
+            $grouped[$label]['value'] += (int) $value;
+        }
+
+        $total = max(1, (int) collect($grouped)->sum('value'));
+        $items = [];
+
+        foreach ($grouped as $row) {
             $items[] = [
-                'label' => CanteenReservationStatus::tryFrom((string) $status)?->label() ?? ucfirst(str_replace('_', ' ', (string) $status)),
-                'value' => (int) $value,
-                'pct' => (int) round(100 * (int) $value / $total),
-                'tone' => match ($status) {
-                    CanteenReservationStatus::APPROVED->value, CanteenReservationStatus::CONFIRMED->value, CanteenReservationStatus::COMPLETED->value => 'success',
-                    CanteenReservationStatus::PENDING->value => 'warning',
-                    default => 'danger',
-                },
+                'label' => $row['label'],
+                'value' => $row['value'],
+                'pct' => (int) round(100 * $row['value'] / $total),
+                'tone' => $row['tone'],
             ];
         }
 

@@ -4,12 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\ReservationType;
+use App\Exceptions\ReservationConflictException;
 use App\Models\Location;
 use App\Models\Reservation;
 use App\Models\ReservationStatusHistory;
 use App\Models\ResourceCategory;
 use App\Models\User;
 use App\Notifications\ReservationDecision;
+use App\Services\HostelReservationService;
 use App\Services\NotificationRecipients;
 use App\Services\ReservationBookingService;
 use Illuminate\Http\JsonResponse;
@@ -18,11 +21,15 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ApprovalController extends Controller
 {
-    public function __construct(private readonly ReservationBookingService $bookings) {}
+    public function __construct(
+        private readonly ReservationBookingService $bookings,
+        private readonly HostelReservationService $hostel,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -40,7 +47,7 @@ class ApprovalController extends Controller
 
         return [
             'payload' => $payload,
-            'categories' => ResourceCategory::query()->orderBy('name')->get(),
+            'categories' => $this->approvalCategories($request->user()),
             'locations' => Location::query()->ordered()->get(),
             'filters' => $payload['filters'],
             'hasFilters' => $payload['meta']['has_filters'],
@@ -60,7 +67,13 @@ class ApprovalController extends Controller
 
     public function specialDecision(Request $request, Reservation $reservation): RedirectResponse
     {
-        abort_unless($request->user()->hasPermission('approvals.special'), 403);
+        abort_unless($reservation->special_approval, 403);
+        abort_unless($request->user()->canSpecialApprove($reservation), 403);
+        if ($request->input('decision') === 'request_changes' && ! $this->allowsSpecialChangeRequests($request->user())) {
+            return redirect()->route('approvals.special')->withErrors([
+                'decision' => 'Hostel reservations can only be approved or rejected.',
+            ]);
+        }
 
         return $this->applyDecision($request, $reservation, true);
     }
@@ -102,9 +115,9 @@ class ApprovalController extends Controller
                 'created_at' => now(),
             ]);
             if ($fromStatus === ReservationStatus::PENDING_APPROVAL->value) {
-                $locked->load('requester');
-                NotificationRecipients::notifyOther(
-                    $locked->requester,
+                $locked->load(['requester', 'createdBy']);
+                NotificationRecipients::notifyPeople(
+                    [$locked->requester, $locked->createdBy],
                     new ReservationDecision($locked, $request->user(), $request->input('archive_reason')),
                     $request->user()
                 );
@@ -124,6 +137,13 @@ class ApprovalController extends Controller
     {
         abort_unless(is_null($reservation->approval_archived_at), 404);
         abort_unless($reservation->status === ReservationStatus::PENDING_APPROVAL->value, 409, 'This reservation has already been reviewed.');
+        if ($this->bookings->expirePendingReservation($reservation->id)) {
+            $route = $specialOverride ? 'approvals.special' : 'approvals.index';
+
+            return redirect()->route($route)->withErrors([
+                'decision' => 'This reservation expired because its date has passed.',
+            ]);
+        }
         if (! $specialOverride) {
             abort_unless($this->visibleQuery($request->user())->whereKey($reservation->id)->exists(), 403);
         }
@@ -139,61 +159,125 @@ class ApprovalController extends Controller
             default => ReservationStatus::CHANGES_REQUESTED,
         };
 
-        DB::transaction(function () use ($reservation, $request, $data, $status, $specialOverride) {
-            $locked = Reservation::query()->whereKey($reservation->id)->lockForUpdate()->firstOrFail();
-            abort_unless($locked->status === ReservationStatus::PENDING_APPROVAL->value, 409, 'This reservation has already been reviewed.');
-            $locked->update(['status' => $status->value, 'approved_at' => $status === ReservationStatus::APPROVED ? now() : null]);
-            if ($status === ReservationStatus::APPROVED) {
-                $this->bookings->confirm($locked);
-            } else {
-                $this->bookings->release($locked);
-            }
-            ReservationStatusHistory::query()->create([
-                'reservation_id' => $locked->id,
-                'from_status' => ReservationStatus::PENDING_APPROVAL->value,
-                'to_status' => $status->value,
-                'actor_id' => $request->user()->id,
-                'reason' => $data['comment'],
-                'context' => $specialOverride ? ['action' => 'special_override'] : null,
-                'created_at' => now(),
+        if ($reservation->type === ReservationType::HOSTEL->value) {
+            return $this->applyHostelDecision($request, $reservation, $status, $data['comment'], $specialOverride);
+        }
+
+        try {
+            DB::transaction(function () use ($reservation, $request, $data, $status, $specialOverride) {
+                $locked = Reservation::query()->whereKey($reservation->id)->lockForUpdate()->firstOrFail();
+                abort_unless($locked->status === ReservationStatus::PENDING_APPROVAL->value, 409, 'This reservation has already been reviewed.');
+                if ($status === ReservationStatus::APPROVED) {
+                    $locked->load('items');
+                    $this->bookings->assertApprovedSlotFree($locked);
+                }
+                \App\Services\ReservationStatusMailer::rememberNote($locked, $data['comment']);
+                $locked->update(['status' => $status->value, 'approved_at' => $status === ReservationStatus::APPROVED ? now() : null]);
+                if ($status === ReservationStatus::APPROVED) {
+                    $this->bookings->confirm($locked);
+                } else {
+                    $this->bookings->release($locked);
+                }
+                ReservationStatusHistory::query()->create([
+                    'reservation_id' => $locked->id,
+                    'from_status' => ReservationStatus::PENDING_APPROVAL->value,
+                    'to_status' => $status->value,
+                    'actor_id' => $request->user()->id,
+                    'reason' => $data['comment'],
+                    'context' => $specialOverride ? ['action' => 'special_override'] : null,
+                    'created_at' => now(),
+                ]);
+                $locked->load(['requester', 'createdBy']);
+                NotificationRecipients::notifyPeople(
+                    [$locked->requester, $locked->createdBy],
+                    new ReservationDecision($locked, $request->user(), $data['comment']),
+                    $request->user()
+                );
+            });
+        } catch (ReservationConflictException) {
+            $route = $specialOverride ? 'approvals.special' : 'approvals.index';
+
+            return redirect()->route($route)->withErrors([
+                'decision' => 'This slot is not available. Another approved booking already uses this resource at that time.',
             ]);
-            $locked->load('requester');
-            NotificationRecipients::notifyOther(
-                $locked->requester,
-                new ReservationDecision($locked, $request->user(), $data['comment']),
-                $request->user()
-            );
-        });
+        }
 
         return redirect()->route($specialOverride ? 'approvals.special' : 'approvals.index')->with('success', 'Reservation '.$reservation->reference.' '.$status->label().'.');
+    }
+
+    /** Hostel stays share beds, so approvals run through the hostel service's bed checks. */
+    private function applyHostelDecision(Request $request, Reservation $reservation, ReservationStatus $status, string $comment, bool $specialOverride): RedirectResponse
+    {
+        $route = $specialOverride ? 'approvals.special' : 'approvals.index';
+        if ($status === ReservationStatus::CHANGES_REQUESTED) {
+            return redirect()->route($route)->withErrors(['decision' => 'Hostel reservations can only be approved or rejected.']);
+        }
+
+        try {
+            $updated = $this->hostel->updateApproval(
+                $reservation,
+                $request->user(),
+                $status->value,
+                $comment,
+                $specialOverride ? ['action' => 'special_override'] : null,
+            );
+        } catch (ReservationConflictException $exception) {
+            return redirect()->route($route)->withErrors(['decision' => 'Not enough beds are left for these dates.']);
+        } catch (ValidationException $exception) {
+            return redirect()->route($route)->withErrors($exception->errors());
+        }
+
+        if ($updated->status === ReservationStatus::EXPIRED->value) {
+            return redirect()->route($route)->withErrors(['decision' => 'This stay expired at check-in, so the held beds were released.']);
+        }
+
+        return redirect()->route($route)->with('success', 'Reservation '.$updated->reference.' '.$status->label().'.');
     }
 
     private function specialViewData(Request $request): array
     {
         $payload = $this->specialPayload($request);
+        $hostelCategory = (string) config('hostel.category_name');
+        $scope = $request->user()->specialApprovalScope();
 
         return [
             'payload' => $payload,
-            'categories' => ResourceCategory::query()->orderBy('name')->get(),
-            'locations' => Location::query()->ordered()->get(),
+            'specialScope' => $scope,
+            'categories' => ResourceCategory::query()
+                ->when($scope === 'hostel', fn ($query) => $query->where('name', $hostelCategory))
+                ->when($scope === 'standard', fn ($query) => $query->where('name', '!=', $hostelCategory))
+                ->orderBy('name')
+                ->get(),
+            'locations' => Location::query()->forResources()->ordered()->get(),
             'filters' => $payload['filters'],
             'hasFilters' => $payload['meta']['has_filters'],
             'canDecide' => $request->user()->hasPermission('approvals.special'),
+            'canRequestChanges' => $this->allowsSpecialChangeRequests($request->user()),
         ];
     }
 
     private function specialPayload(Request $request): array
     {
-        $filters = $this->listFilters($request);
-        $relations = ['requester', 'location', 'items.resource.type.category', 'statusHistory.actor'];
+        $this->bookings->expirePastPendingReservations();
 
-        $pending = $this->applyListFilters(
+        $filters = $this->listFilters($request);
+        $relations = ['requester', 'location', 'items.resource.type.category', 'statusHistory.actor', 'documents'];
+
+        $user = $request->user();
+        $allowsChangeRequests = $this->allowsSpecialChangeRequests($user);
+        $statusFilter = $filters['status'] ?? null;
+        $pendingQuery = $this->applyListFilters(
             Reservation::query()
+                ->forSpecialApprover($user)
+                ->where('special_approval', true)
                 ->whereNull('approval_archived_at')
                 ->where('status', ReservationStatus::PENDING_APPROVAL->value),
             $filters,
             withStatus: false,
-        )
+        );
+        $specialRequests = (clone $pendingQuery)->count();
+
+        $pending = $pendingQuery
             ->with($relations)
             ->orderBy('reservation_date')
             ->orderBy('start_time')
@@ -201,12 +285,43 @@ class ApprovalController extends Controller
             ->withQueryString()
             ->setPath(route('approvals.special'));
 
+        $waiting = $this->applyListFilters(
+            Reservation::query()
+                ->forSpecialApprover($user)
+                ->where('special_approval', true)
+                ->whereNull('approval_archived_at')
+                ->where('status', ReservationStatus::CHANGES_REQUESTED->value),
+            $filters,
+            withStatus: false,
+        )
+            ->when(
+                ! $allowsChangeRequests || (filled($statusFilter) && $statusFilter !== ReservationStatus::CHANGES_REQUESTED->value),
+                fn ($query) => $query->whereRaw('1 = 0')
+            )
+            ->with($relations)
+            ->latest('updated_at')
+            ->paginate(10, ['*'], 'waiting_page')
+            ->withQueryString()
+            ->setPath(route('approvals.special'));
+
         $history = ReservationStatusHistory::query()
             ->whereJsonContains('context->action', 'special_override')
-            ->whereHas('reservation', function ($query) use ($filters) {
-                $this->applyListFilters($query, $filters, withStatus: true);
+            ->whereIn('to_status', [
+                ReservationStatus::APPROVED->value,
+                ReservationStatus::REJECTED->value,
+            ])
+            ->when(
+                $statusFilter === ReservationStatus::CHANGES_REQUESTED->value,
+                fn ($query) => $query->whereRaw('1 = 0')
+            )
+            ->whereHas('reservation', function ($query) use ($filters, $user) {
+                $this->applyListFilters(
+                    $query->forSpecialApprover($user)->where('special_approval', true),
+                    $filters,
+                    withStatus: true,
+                );
             })
-            ->with(['reservation.requester', 'reservation.location', 'reservation.items.resource.type.category', 'actor'])
+            ->with(['reservation.requester', 'reservation.location', 'reservation.items.resource.type.category', 'reservation.documents', 'actor'])
             ->latest('created_at')
             ->paginate(10, ['*'], 'history_page')
             ->withQueryString()
@@ -214,6 +329,12 @@ class ApprovalController extends Controller
 
         return [
             'pending' => $pending->getCollection()->map(function (Reservation $reservation) {
+                $row = $this->present($reservation);
+                $row['decision_url'] = route('approvals.special-decision', $reservation);
+
+                return $row;
+            })->values(),
+            'waiting' => $waiting->getCollection()->map(function (Reservation $reservation) {
                 $row = $this->present($reservation);
                 $row['decision_url'] = route('approvals.special-decision', $reservation);
 
@@ -234,16 +355,25 @@ class ApprovalController extends Controller
             })->values(),
             'summary' => [
                 'pending' => $pending->total(),
+                'waiting' => $waiting->total(),
+                'special' => $specialRequests,
                 'history' => $history->total(),
             ],
             'pending_pager' => $this->pagerPayload($pending),
+            'waiting_pager' => $this->pagerPayload($waiting),
             'history_pager' => $this->pagerPayload($history),
             'filters' => $filters,
             'meta' => [
                 'has_filters' => collect($filters)->contains(fn ($value) => filled($value)),
             ],
             'can_decide' => $request->user()->hasPermission('approvals.special'),
+            'can_request_changes' => $allowsChangeRequests,
         ];
+    }
+
+    private function allowsSpecialChangeRequests(User $user): bool
+    {
+        return $user->specialApprovalScope() !== 'hostel';
     }
 
     private function listFilters(Request $request): array
@@ -264,10 +394,14 @@ class ApprovalController extends Controller
 
     private function indexPayload(Request $request): array
     {
+        $this->bookings->expirePastPendingReservations();
+
         $user = $request->user();
         $filters = $this->listFilters($request);
         $base = $this->visibleQuery($user);
-        $relations = ['requester', 'location', 'items.resource.type.category', 'statusHistory.actor'];
+        $relations = ['requester', 'location', 'items.resource.type.category', 'statusHistory.actor', 'documents'];
+
+        $statusFilter = $filters['status'] ?? null;
 
         $pending = $this->applyListFilters(
             (clone $base)->where('status', ReservationStatus::PENDING_APPROVAL->value),
@@ -281,15 +415,33 @@ class ApprovalController extends Controller
             ->withQueryString()
             ->setPath(route('approvals.index'));
 
+        $waiting = $this->applyListFilters(
+            (clone $base)->where('status', ReservationStatus::CHANGES_REQUESTED->value),
+            $filters,
+            withStatus: false,
+        )
+            ->when(
+                filled($statusFilter) && $statusFilter !== ReservationStatus::CHANGES_REQUESTED->value,
+                fn ($query) => $query->whereRaw('1 = 0')
+            )
+            ->with($relations)
+            ->latest('updated_at')
+            ->paginate(10, ['*'], 'waiting_page')
+            ->withQueryString()
+            ->setPath(route('approvals.index'));
+
         $history = $this->applyListFilters(
             (clone $base)->whereIn('status', [
                 ReservationStatus::APPROVED->value,
                 ReservationStatus::REJECTED->value,
-                ReservationStatus::CHANGES_REQUESTED->value,
             ]),
             $filters,
             withStatus: true,
         )
+            ->when(
+                $statusFilter === ReservationStatus::CHANGES_REQUESTED->value,
+                fn ($query) => $query->whereRaw('1 = 0')
+            )
             ->with($relations)
             ->latest('updated_at')
             ->paginate(10, ['*'], 'history_page')
@@ -298,12 +450,15 @@ class ApprovalController extends Controller
 
         return [
             'pending' => $pending->getCollection()->map(fn (Reservation $reservation) => $this->present($reservation))->values(),
+            'waiting' => $waiting->getCollection()->map(fn (Reservation $reservation) => $this->present($reservation))->values(),
             'history' => $history->getCollection()->map(fn (Reservation $reservation) => $this->present($reservation))->values(),
             'summary' => [
                 'pending' => $pending->total(),
+                'waiting' => $waiting->total(),
                 'history' => $history->total(),
             ],
             'pending_pager' => $this->pagerPayload($pending),
+            'waiting_pager' => $this->pagerPayload($waiting),
             'history_pager' => $this->pagerPayload($history),
             'filters' => $filters,
             'meta' => [
@@ -338,7 +493,17 @@ class ApprovalController extends Controller
             'status_badge' => $status->badgeClass(),
             'submitted' => $reservation->submitted_at?->timezone(config('reservations.display_timezone', 'Asia/Colombo'))->format('d M Y, H:i') ?? '—',
             'comment' => $latest?->reason,
-            'url' => route('reservations.show', $reservation),
+            'change_comment' => $reservation->latestChangeRequestComment(),
+            'lecturer' => $reservation->lecturer_name,
+            'special' => (bool) $reservation->special_approval,
+            'documents' => $reservation->documents->map(fn ($document) => [
+                'name' => $document->original_name,
+                'size' => $document->sizeLabel(),
+                'url' => $document->downloadUrl(),
+            ])->values(),
+            'url' => $reservation->type === ReservationType::HOSTEL->value
+                ? route('hostel.show', $reservation)
+                : route('reservations.show', $reservation),
             'decision_url' => route('approvals.decision', $reservation),
             'archive_url' => route('approvals.archive', $reservation),
             'pending' => $reservation->status === ReservationStatus::PENDING_APPROVAL->value,
@@ -388,7 +553,25 @@ class ApprovalController extends Controller
     {
         abort_unless($user->hasPermission('approvals.index'), 403);
 
-        return Reservation::query()->whereNull('approval_archived_at');
+        $query = Reservation::query()
+            ->whereNull('approval_archived_at')
+            ->where('special_approval', false);
+
+        if ($user->hidesHostelReservations()) {
+            $query->where('type', '!=', ReservationType::HOSTEL->value);
+        }
+
+        return $query;
+    }
+
+    private function approvalCategories(User $user)
+    {
+        $hostelCategory = (string) config('hostel.category_name');
+
+        return ResourceCategory::query()
+            ->when($user->hidesHostelReservations(), fn ($query) => $query->where('name', '!=', $hostelCategory))
+            ->orderBy('name')
+            ->get();
     }
 
     private function authorizeApprover(User $user): void

@@ -5,7 +5,7 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/create-user.css') }}?v=15">
 <link rel="stylesheet" href="{{ asset('css/reservation-index.css') }}?v=18">
-<link rel="stylesheet" href="{{ asset('css/approvals-index.css') }}?v=11">
+<link rel="stylesheet" href="{{ asset('css/approvals-index.css') }}?v=13">
 @endpush
 
 @section('content')
@@ -46,6 +46,11 @@
             <span class="rsv-stat-icon"><i class="ti ti-clock-hour-4"></i></span>
             <div class="rsv-stat-label mt-3">Waiting for review</div>
             <div class="rsv-stat-number" id="ap-stat-pending">{{ number_format($payload['summary']['pending']) }}</div>
+        </div>
+        <div class="rsv-stat p-3" style="--stat-color:#b45309;--stat-icon-bg:#fff7ed">
+            <span class="rsv-stat-icon"><i class="ti ti-edit"></i></span>
+            <div class="rsv-stat-label mt-3">Waiting on requester</div>
+            <div class="rsv-stat-number" id="ap-stat-waiting">{{ number_format($payload['summary']['waiting'] ?? 0) }}</div>
         </div>
         <div class="rsv-stat p-3" style="--stat-color:#16a77a;--stat-icon-bg:#e7f6f0">
             <span class="rsv-stat-icon"><i class="ti ti-history"></i></span>
@@ -104,6 +109,26 @@
                     'emptyIcon' => 'ti-circle-check',
                     'emptyTitle' => 'You’re all caught up',
                     'emptyCopy' => 'No pending requests match these filters.',
+                    'canDecide' => $canDecide,
+                ])
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 rsv-panel mb-4">
+        <div class="card-body">
+            <div class="ap-panel-title">
+                <h2>Waiting on requester</h2>
+                <span id="ap-waiting-count">{{ $payload['summary']['waiting'] ?? 0 }} sent back for changes</span>
+            </div>
+            <div id="ap-waiting-results">
+                @include('approvals.partials.table', [
+                    'rows' => $payload['waiting'] ?? [],
+                    'pager' => $payload['waiting_pager'] ?? ['total' => 0],
+                    'statusLabel' => 'Status',
+                    'emptyIcon' => 'ti-edit',
+                    'emptyTitle' => 'No change requests waiting',
+                    'emptyCopy' => 'When you ask for changes, the request stays here until the requester resubmits.',
                     'canDecide' => $canDecide,
                 ])
             </div>
@@ -175,5 +200,5 @@
         payload: @json($payload),
     };
 </script>
-<script src="{{ asset('js/approvals-index.js') }}?v=12"></script>
+<script src="{{ asset('js/approvals-index.js') }}?v=14"></script>
 @endpush

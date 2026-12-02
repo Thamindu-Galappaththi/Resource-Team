@@ -20,18 +20,21 @@ class CanteenReservation extends Model
         'requested_by_user_id',
         'location_id',
         'meal_type',
+        'meal_menu_id',
         'reservation_date',
         'reservation_time',
         'number_of_orders',
         'order_details',
         'special_remarks',
         'status',
+        'reminder_for_date',
         'approved_by_user_id',
         'approval_comments',
     ];
 
     protected $casts = [
         'reservation_date' => 'date',
+        'reminder_for_date' => 'date',
         'reservation_time' => 'string',
     ];
 
@@ -77,6 +80,11 @@ class CanteenReservation extends Model
         return $this->belongsTo(User::class, 'approved_by_user_id');
     }
 
+    public function mealMenu(): BelongsTo
+    {
+        return $this->belongsTo(MealMenu::class);
+    }
+
     public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class);
@@ -91,6 +99,13 @@ class CanteenReservation extends Model
     {
         return MealType::tryFrom((string) $this->meal_type)?->label()
             ?? ucfirst(str_replace('_', ' ', (string) $this->meal_type));
+    }
+
+    public function mealPlanLabel(): string
+    {
+        $this->loadMissing('mealMenu');
+
+        return trim((string) ($this->mealMenu?->name ?? ''));
     }
 
     public function serviceTimeInput(): string
@@ -125,6 +140,7 @@ class CanteenReservation extends Model
             CanteenReservationStatus::REJECTED->value,
             CanteenReservationStatus::CANCELLED->value,
             CanteenReservationStatus::COMPLETED->value,
+            CanteenReservationStatus::EXPIRED->value,
         ], true)) {
             return false;
         }
@@ -134,6 +150,24 @@ class CanteenReservation extends Model
         }
 
         return in_array($this->status, [CanteenReservationStatus::PENDING->value, ...CanteenReservationStatus::accepted()], true);
+    }
+
+    public static function expirePastPending(): int
+    {
+        $expired = 0;
+
+        static::query()
+            ->where('status', CanteenReservationStatus::PENDING->value)
+            ->whereDate('reservation_date', '<', now()->toDateString())
+            ->orderBy('id')
+            ->chunkById(100, function ($reservations) use (&$expired) {
+                foreach ($reservations as $reservation) {
+                    $reservation->update(['status' => CanteenReservationStatus::EXPIRED->value]);
+                    $expired++;
+                }
+            });
+
+        return $expired;
     }
 
     public function isPastReservation(): bool

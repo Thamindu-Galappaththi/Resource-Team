@@ -9,17 +9,16 @@
 @endpush
 
 @section('content')
-<div class="container-fluid py-4 cp-page">
-    <header class="cd-header">
+<div class="container-fluid mt-4 cp-page">
+    <div class="cp-simple-header">
         <div>
-            <div class="cd-eyebrow"><i class="ti ti-tools-kitchen-2" aria-hidden="true"></i> Canteen operations</div>
-            <h1 class="cd-title">Create reservation</h1>
-            <p class="cd-subtitle">Plan your meal service with the canteen team.</p>
+            <h1 class="cp-simple-title">Create Canteen Reservation</h1>
+            <p class="cp-simple-subtitle mb-0">Plan your meal service with the canteen team.</p>
         </div>
-        <div class="cd-actions">
-            <a href="{{ route('canteen.index') }}" class="cd-btn cd-btn--outline"><i class="ti ti-arrow-left" aria-hidden="true"></i>All reservations</a>
-        </div>
-    </header>
+        @unless(auth()->user()?->usesSltEmployeeWorkspace())
+            <a href="{{ route('canteen.index') }}" class="btn cp-simple-back"><i class="ti ti-arrow-left me-1"></i>Existing Canteen Reservations</a>
+        @endunless
+    </div>
 
     @if($errors->any())
         <div class="alert alert-danger cp-auto-alert" role="alert"><strong>Please check the form.</strong> Some details need your attention.</div>
@@ -34,7 +33,7 @@
             <form id="canteenReservationForm" method="POST" action="{{ route('canteen.store') }}">
                 @include('canteen.reservations._form')
                 <div class="d-flex flex-column-reverse flex-sm-row justify-content-end gap-2 pt-4 mt-2 border-top cp-form-actions">
-                    <a href="{{ route('canteen.index') }}" class="btn btn-outline-secondary">Discard</a>
+                    <a href="{{ auth()->user()?->usesSltEmployeeWorkspace() ? route('canteen.home') : route('canteen.index') }}" class="btn btn-outline-secondary">Discard</a>
                     <button id="canteenSubmitButton" type="submit" class="btn btn-primary">
                         <span class="submit-label"><i class="ti ti-check me-1" aria-hidden="true"></i>Submit reservation</span>
                         <span class="submit-loading d-none"><span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Submitting...</span>
@@ -53,7 +52,7 @@
         const button = document.getElementById('canteenSubmitButton');
         const date = document.getElementById('reservation_date');
         const orders = document.getElementById('number_of_orders');
-        const meal = document.getElementById('meal_type');
+        const meal = document.getElementById('meal_menu_id');
 
         if (!form || !button || !date || !orders) return;
 
@@ -69,15 +68,21 @@
 
         form.addEventListener('submit', (event) => {
             const mealWrap = meal?.closest('[data-cu-select]');
-            if (mealWrap) {
-                mealWrap.classList.toggle('is-invalid', !meal.value);
-            }
+            const location = document.getElementById('location_id');
+            const locationWrap = location?.closest('[data-cu-select]');
+            if (mealWrap) mealWrap.classList.toggle('is-invalid', !meal.value);
+            if (locationWrap) locationWrap.classList.toggle('is-invalid', !location.value);
 
-            if (!meal?.value || date.value < date.min || Number(orders.value) < 1 || Number(orders.value) > 10000) {
+            if (!meal?.value || !location?.value || date.value < date.min || Number(orders.value) < 1 || Number(orders.value) > 10000) {
                 event.preventDefault();
                 if (!meal?.value) {
                     mealWrap?.querySelector('.cu-dropdown-toggle')?.classList.add('is-invalid');
                     mealWrap?.querySelector('.cu-dropdown-toggle')?.focus();
+                    return;
+                }
+                if (!location?.value) {
+                    locationWrap?.querySelector('.cu-dropdown-toggle')?.classList.add('is-invalid');
+                    locationWrap?.querySelector('.cu-dropdown-toggle')?.focus();
                     return;
                 }
                 form.reportValidity();
@@ -95,5 +100,5 @@
 @push('scripts')
 <script src="{{ asset('js/resource-select.js') }}?v=2"></script>
 <script src="{{ asset('js/cu-dropdowns.js') }}?v=4"></script>
-<script src="{{ asset('js/canteen-ui.js') }}?v=4"></script>
+<script src="{{ asset('js/canteen-ui.js') }}?v=5"></script>
 @endpush
