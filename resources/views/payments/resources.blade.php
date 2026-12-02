@@ -58,7 +58,7 @@
                 <div class="rp-card-title"><span class="rp-title-icon"><i class="ti ti-checklist"></i></span><div><h2>Payment collection</h2><p>Charges follow the booked reservation time and the resource rate card.</p></div></div>
                 <ol class="rp-guide-list">
                     <li><span>1</span><div><strong>Find the booking</strong><p>Search with an RRS or HST reference to load the reservation.</p></div></li>
-                    <li><span>2</span><div><strong>Review the invoice</strong><p>Confirm the rate, discount, and tax on the preview before collecting money.</p></div></li>
+                    <li><span>2</span><div><strong>Review the invoice</strong><p>Confirm the applicable rate and tax on the preview before collecting money.</p></div></li>
                     <li><span>3</span><div><strong>Record the payment</strong><p>Mark cash or bank transfer as paid, then print the invoice for the requester.</p></div></li>
                 </ol>
                 <div class="rp-billing-snapshot">
@@ -80,7 +80,7 @@
             <div class="rp-invoice-body">
                 <div class="rp-invoice-meta"><div><span>Invoice number</span><strong id="rp-invoice-id">DRAFT</strong></div><div><span>Issue date</span><strong id="rp-issue-date">{{ now()->format('d M Y') }}</strong></div></div>
                 <div class="rp-invoice-recipient"><span>Bill to</span><strong id="rp-requester">Reservation user</strong><small id="rp-requester-email"></small><small id="rp-invoice-ref">Search a reservation to begin</small><small id="rp-invoice-resource"></small></div>
-                <div class="rp-line-items"><div class="rp-line"><span>Base Reservation Fee <small id="rp-base-detail">Includes first hours from the applicable rate</small></span><strong id="rp-base-fee">LKR 0.00</strong></div><div class="rp-line"><span>Extra Hours Charge <small><span id="rp-extra-detail">0.0 hrs × applicable rate</span></small></span><strong id="rp-extra-fee">LKR 0.00</strong></div><div class="rp-line"><span>Discount <small id="rp-discount-detail">Customer category</small></span><strong id="rp-discount">− LKR 0.00</strong></div><div class="rp-line"><span>Tax <small id="rp-tax-detail">Applicable rate</small></span><strong id="rp-tax-fee">LKR 0.00</strong></div></div>
+                <div class="rp-line-items"><div class="rp-line"><span>Base Reservation Fee <small id="rp-base-detail">Includes first hours from the applicable rate</small></span><strong id="rp-base-fee">LKR 0.00</strong></div><div class="rp-line"><span>Extra Hours Charge <small><span id="rp-extra-detail">0.0 hrs × applicable rate</span></small></span><strong id="rp-extra-fee">LKR 0.00</strong></div><div class="rp-line"><span>Tax <small id="rp-tax-detail">Applicable rate</small></span><strong id="rp-tax-fee">LKR 0.00</strong></div></div>
                 <div class="rp-total"><div><span>TOTAL AMOUNT DUE</span><small>Draft total in Sri Lankan rupees</small></div><strong id="rp-total" aria-live="polite" aria-atomic="true">LKR 0.00</strong></div>
                 <div id="rp-rate-warning" class="rp-rate-warning is-hidden" role="status"><i class="ti ti-alert-circle"></i><span>Rate details are not available. Configure an applicable rate before collecting payment.</span></div>
                 <div class="rp-paid-confirmation" id="rp-payment-note" hidden><i class="ti ti-circle-check"></i><span><strong id="rp-payment-status-text">Paid</strong><span id="rp-payment-note-detail"></span></span></div>

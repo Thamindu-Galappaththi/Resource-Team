@@ -42,7 +42,6 @@
     function sectionTarget(section) {
         return {
             rate_history: 'rr-rate-history',
-            discount_history: 'rr-discount-history',
             rate_catalog: 'rr-rate-catalog',
         }[section] || null;
     }
@@ -195,13 +194,8 @@
             page.querySelectorAll('.rr-catalog-panel, #rr-add-rate, .rr-stats').forEach((item) => {
                 item.hidden = false;
             });
-        } else if (section === '#rr-discounts') {
-            const discounts = page.querySelector('#rr-discounts');
-            if (discounts) {
-                discounts.hidden = false;
-            }
         } else {
-            page.querySelectorAll('#rr-history, #rr-rate-history-panel').forEach((item) => {
+            page.querySelectorAll('#rr-history').forEach((item) => {
                 item.hidden = false;
             });
         }
@@ -209,14 +203,8 @@
 
     function requestedTab() {
         const hash = window.location.hash;
-        if (hash === '#rr-discounts') {
-            return '#rr-discounts';
-        }
-        if (hash === '#rr-history' || hash === '#rr-discount-history' || hash === '#rr-rate-history') {
+        if (hash === '#rr-history' || hash === '#rr-rate-history' || hash === '#rr-discount-history') {
             return '#rr-history';
-        }
-        if (page.dataset.rrTab === 'discounts') {
-            return '#rr-discounts';
         }
         if (page.dataset.rrTab === 'history') {
             return '#rr-history';
@@ -340,7 +328,7 @@
         return valid;
     }
 
-    const forms = document.querySelectorAll('.rr-admin form, #rr-rate-modal form, #rr-discount-modal form');
+    const forms = document.querySelectorAll('.rr-admin form, #rr-rate-modal form');
     forms.forEach((form) => {
         form.addEventListener('submit', (event) => {
             if (form.hasAttribute('data-confirm-title')) {
@@ -472,24 +460,22 @@
         form.action = form.action.replace(activating ? /\/activate(?=\/?$)/ : /\/deactivate(?=\/?$)/, activating ? '/deactivate' : '/activate');
         form.dataset.confirmKind = activating ? 'deactivate' : 'activate';
         form.dataset.confirmButton = activating ? 'Deactivate' : 'Activate';
-        form.dataset.confirmTitle = activating
-            ? (isRate ? 'Deactivate this rate?' : 'Deactivate this discount?')
-            : (isRate ? 'Activate this rate?' : 'Activate this discount?');
+        form.dataset.confirmTitle = activating ? 'Deactivate this rate?' : 'Activate this rate?';
         form.dataset.confirmText = activating
-            ? (isRate ? 'It will no longer be used when a reservation is invoiced.' : 'This category will use a 0% discount until a new rule is added.')
-            : (isRate ? 'It will be used when a reservation is invoiced.' : 'This category discount will apply again when a reservation is invoiced.');
+            ? 'It will no longer be used when a reservation is invoiced.'
+            : 'It will be used when a reservation is invoiced.';
         button.title = activating ? 'Deactivate' : 'Activate';
         button.setAttribute('aria-label', `${button.title} ${subject}`.trim());
         button.classList.toggle('btn-outline-danger', activating);
         button.classList.toggle('btn-outline-success', !activating);
         icon.className = activating ? 'ti ti-ban' : 'ti ti-circle-check';
-        bumpStat(isRate ? 'rr-active-rates' : 'rr-active-discounts', activating ? 1 : -1);
+        bumpStat('rr-active-rates', activating ? 1 : -1);
     }
 
     function refreshHistory(section) {
         const url = new URL(window.location.href);
         url.searchParams.delete('section');
-        url.hash = section === 'discount_history' ? 'rr-discount-history' : 'rr-rate-history';
+        url.hash = 'rr-rate-history';
         loadSection(section, url.toString());
     }
 
@@ -516,7 +502,7 @@
             }
             flipToggle(form);
             showAlert(data.message || 'Updated.', 'success');
-            refreshHistory(form.closest('#rr-rate-catalog') ? 'rate_history' : 'discount_history');
+            refreshHistory('rate_history');
         }).catch((error) => {
             showAlert(error.message || 'Could not update that row.', 'danger');
         });
@@ -544,20 +530,6 @@
         window.RMSelect?.setValue('rr-edit-status', button.dataset.active === '1' ? 'active' : 'inactive', button.dataset.active === '1' ? 'Active' : 'Inactive');
         document.getElementById('rr-edit-title').textContent = button.dataset.label || 'Edit rate';
         rateModal.show();
-    });
-
-    const discountModalEl = document.getElementById('rr-discount-modal');
-    const discountForm = document.getElementById('rr-discount-edit-form');
-    const discountModal = discountModalEl && discountForm && window.bootstrap ? new window.bootstrap.Modal(discountModalEl) : null;
-    document.addEventListener('click', (event) => {
-        const button = event.target.closest?.('.rr-edit-discount');
-        if (!button || !discountModal || !discountForm) {
-            return;
-        }
-        discountForm.action = button.dataset.action;
-        document.getElementById('rr-edit-category').value = button.dataset.category || '';
-        document.getElementById('rr-edit-percent').value = button.dataset.percent || '';
-        discountModal.show();
     });
 
     page.querySelectorAll('.rsv-auto-alert').forEach((alert) => {

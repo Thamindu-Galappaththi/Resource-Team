@@ -112,7 +112,6 @@
 
                 <section class="invoice-totals" aria-label="Invoice totals">
                     <div class="total-row"><span>Subtotal</span><strong>{{ $money($breakdown['subtotal'] ?? 0) }}</strong></div>
-                    <div class="total-row"><span>Discount <small>({{ rtrim(rtrim(number_format((float) ($breakdown['discount_percent'] ?? 0), 2), '0'), '.') }}%)</small></span><strong class="discount-value">− {{ $money($breakdown['discount'] ?? 0) }}</strong></div>
                     <div class="total-row"><span>Tax <small>({{ $breakdown['tax_percent'] === null ? 'per resource rate' : rtrim(rtrim(number_format((float) $breakdown['tax_percent'], 3), '0'), '.').'%' }})</small></span><strong>{{ $money($breakdown['tax_fee'] ?? 0) }}</strong></div>
                     <div class="total-due"><span>Total amount due</span><strong>{{ $money($breakdown['total'] ?? 0) }}</strong></div>
                 </section>

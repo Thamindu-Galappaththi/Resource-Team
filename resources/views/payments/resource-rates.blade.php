@@ -32,12 +32,7 @@
     $oldTypeLabel = $typeOptions->firstWhere('value', $oldType)['label'] ?? 'Select type';
     $catalogCategoryOptions = collect([['value' => '', 'label' => 'All categories']])->concat($categoryOptions)->all();
     $catalogTypeOptions = collect([['value' => '', 'label' => 'All types']])->concat($typeOptions->map(fn ($type) => ['value' => $type['value'], 'label' => $type['label']]))->all();
-    $activeTab = 'rates';
-    if (session('rr_tab') === 'history') {
-        $activeTab = 'history';
-    } elseif (session('rr_tab') === 'discounts' || $errors->hasAny(['customer_category', 'discount_percent']) || old('customer_category') !== null || old('discount_percent') !== null) {
-        $activeTab = 'discounts';
-    }
+    $activeTab = session('rr_tab') === 'history' ? 'history' : 'rates';
 @endphp
 <div class="container-fluid mt-4 rsv-page rp-page rr-admin" data-rr-tab="{{ $activeTab }}">
     <header class="rr-page-heading">
@@ -63,7 +58,6 @@
 
     <nav class="rr-tabs" aria-label="Resource rate sections">
         <a href="#rr-rates" @class(['is-active' => $activeTab === 'rates']) @if($activeTab === 'rates') aria-current="page" @endif>Rates</a>
-        <a href="#rr-discounts" @class(['is-active' => $activeTab === 'discounts']) @if($activeTab === 'discounts') aria-current="page" @endif>Discounts</a>
         <a href="#rr-history" @class(['is-active' => $activeTab === 'history']) @if($activeTab === 'history') aria-current="page" @endif>History</a>
     </nav>
 
@@ -77,11 +71,6 @@
             <span class="rc-card-icon" aria-hidden="true"><i class="ti ti-circle-check"></i></span>
             <div class="rc-card-label">Active rates</div>
             <div class="rc-card-value" id="rr-active-rates">{{ number_format($activeRateCount) }}</div>
-        </div>
-        <div class="rc-card">
-            <span class="rc-card-icon" aria-hidden="true"><i class="ti ti-percentage"></i></span>
-            <div class="rc-card-label">Active discounts</div>
-            <div class="rc-card-value" id="rr-active-discounts">{{ number_format($activeDiscountCount) }}</div>
         </div>
     </div>
 
@@ -170,87 +159,7 @@
         </div>
     </section>
 
-    <section class="card border-0 rsv-panel mb-4 rr-management" id="rr-discounts">
-        <div class="card-body">
-            <h2 class="rr-section-title">Customer category discounts</h2>
-            <p class="rr-muted mb-3">The category must match the requester’s user type, such as student or staff. The discount applies after the rate subtotal and before tax.</p>
-            <form method="POST" action="{{ route('payments.discounts.store') }}" class="rr-fields rr-discount-fields mb-3" autocomplete="off" novalidate>
-                @csrf
-                <div class="rr-field">
-                    <label class="form-label" for="rr-category">Customer category</label>
-                    <input id="rr-category" type="text" name="customer_category" class="form-control" maxlength="80" data-rr-pattern="[A-Za-z0-9_-]+" value="{{ old('customer_category') }}" autocomplete="off" data-rr-required>
-                    <p class="rr-field-error">Use letters, numbers, hyphens, or underscores.</p>
-                </div>
-                <div class="rr-field">
-                    <label class="form-label" for="rr-percent">Discount percent</label>
-                    <input id="rr-percent" type="number" name="discount_percent" class="form-control" min="0" max="100" step="0.01" value="{{ old('discount_percent', 0) }}" data-rr-required>
-                    <p class="rr-field-error"></p>
-                </div>
-                <div class="rr-field rr-field-inline-action">
-                    <label class="form-label rr-field-spacer" for="rr-discount-submit">&nbsp;</label>
-                    <button id="rr-discount-submit" type="submit" class="btn btn-primary rr-submit">Add discount</button>
-                </div>
-            </form>
-            <div class="table-responsive">
-                <table class="table rsv-table mb-0">
-                    <thead>
-                        <tr><th>Category</th><th>Discount</th><th>Status</th><th>Actions</th></tr>
-                    </thead>
-                    <tbody>
-                    @forelse($discountRules as $rule)
-                        <tr>
-                            <td data-label="Category">{{ $rule->customer_category }}</td>
-                            <td data-label="Discount">{{ number_format($rule->discount_percent, 2) }}%</td>
-                            <td data-label="Status">
-                                @if($rule->is_active)
-                                    <span class="badge text-bg-success">Active</span>
-                                @else
-                                    <span class="badge text-bg-secondary">Inactive</span>
-                                @endif
-                            </td>
-                            <td data-label="Actions" class="rsv-actions">
-                                <div class="rr-actions">
-                                    <button type="button" class="btn btn-sm btn-outline-secondary rsv-icon-btn rr-edit-discount"
-                                        title="Edit" aria-label="Edit {{ $rule->customer_category }} discount"
-                                        data-action="{{ route('payments.discounts.update', $rule) }}"
-                                        data-category="{{ $rule->customer_category }}"
-                                        data-percent="{{ $rule->discount_percent }}"><i class="ti ti-edit"></i></button>
-                                    @if($rule->is_active)
-                                        <form method="POST" action="{{ route('payments.discounts.deactivate', $rule) }}" data-confirm-title="Deactivate this discount?" data-confirm-text="This category will use a 0% discount until a new rule is added." data-confirm-button="Deactivate" data-confirm-kind="deactivate">
-                                            @csrf
-                                            @method('PATCH')
-                                            <button class="btn btn-sm btn-outline-danger rsv-icon-btn" type="submit" title="Deactivate" aria-label="Deactivate {{ $rule->customer_category }} discount"><i class="ti ti-ban"></i></button>
-                                        </form>
-                                    @else
-                                        <form method="POST" action="{{ route('payments.discounts.activate', $rule) }}" data-confirm-title="Activate this discount?" data-confirm-text="This category discount will apply again when a reservation is invoiced." data-confirm-button="Activate" data-confirm-kind="activate">
-                                            @csrf
-                                            @method('PATCH')
-                                            <button class="btn btn-sm btn-outline-success rsv-icon-btn" type="submit" title="Activate" aria-label="Activate {{ $rule->customer_category }} discount"><i class="ti ti-circle-check"></i></button>
-                                        </form>
-                                    @endif
-                                </div>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr class="rr-empty-row"><td colspan="4">No category discounts configured. Categories without a rule use a 0% discount.</td></tr>
-                    @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </section>
-
     <section class="card border-0 rsv-panel mb-4 rr-management" id="rr-history">
-        <div class="card-body">
-            <h2 class="rr-section-title">Discount change history</h2>
-            <p class="rr-muted mb-3">Discount create, update, activate, and deactivate records.</p>
-            <div id="rr-discount-history" class="rr-history-body">
-                @include('payments.partials.discount-history')
-            </div>
-        </div>
-    </section>
-
-    <section class="card border-0 rsv-panel mb-4 rr-management" id="rr-rate-history-panel">
         <div class="card-body">
             <h2 class="rr-section-title">Rate change history</h2>
             <p class="rr-muted mb-3">Rate create, update, activate, and deactivate records.</p>
@@ -330,33 +239,11 @@
     </div>
 </div>
 
-<div class="modal fade rsv-modal rr-modal-sm" id="rr-discount-modal" tabindex="-1" aria-labelledby="rr-discount-title" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <form method="POST" id="rr-discount-edit-form" class="modal-content" novalidate>
-            @csrf
-            @method('PUT')
-            <div class="modal-header">
-                <h2 class="modal-title h5" id="rr-discount-title">Edit discount</h2>
-                <button type="button" class="rsv-modal-close" data-bs-dismiss="modal" aria-label="Close"><i class="ti ti-x"></i></button>
-            </div>
-            <div class="modal-body">
-                <div class="row g-3">
-                <div class="col-12"><label class="form-label" for="rr-edit-category">Customer category</label><input id="rr-edit-category" type="text" name="customer_category" class="form-control" maxlength="80" data-rr-pattern="[A-Za-z0-9_-]+" data-rr-required><p class="rr-field-error"></p></div>
-                <div class="col-12"><label class="form-label" for="rr-edit-percent">Discount percent</label><input id="rr-edit-percent" type="number" name="discount_percent" class="form-control" min="0" max="100" step="0.01" data-rr-required><p class="rr-field-error"></p></div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary">Save discount</button>
-            </div>
-        </form>
-    </div>
-</div>
 @endsection
 
 @push('scripts')
 <script type="application/json" id="rr-catalog">@json(['types' => $typeOptions, 'categories' => $categoryOptions, 'locations' => $locationOptions])</script>
 <script src="{{ asset('js/resource-select.js') }}?v=3"></script>
-<script src="{{ asset('js/resource-rates.js') }}?v=22"></script>
+<script src="{{ asset('js/resource-rates.js') }}?v=23"></script>
 @endpush
 
