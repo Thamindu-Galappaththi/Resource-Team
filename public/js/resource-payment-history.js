@@ -8,6 +8,8 @@
     const search = document.getElementById('rph-search');
     const dateFrom = document.getElementById('rph-from');
     const dateTo = document.getElementById('rph-to');
+    const perPage = document.getElementById('rph-per-page');
+    const densityButton = document.getElementById('rph-density');
     const clearBtn = document.getElementById('rph-clear');
     const exportBtn = document.getElementById('rph-export');
     const stats = document.getElementById('rph-stats');
@@ -51,6 +53,7 @@
             resource_type: selectValue('rph-type'),
             date_from: dateFrom?.value || '',
             date_to: dateTo?.value || '',
+            per_page: perPage?.value || '10',
             tab,
             ...(extra || {}),
         };
@@ -178,6 +181,22 @@
                 refresh(true);
             }
         });
+    });
+    perPage?.addEventListener('change', () => refresh(true));
+
+    const savedDensity = localStorage.getItem('rrs-rate-density');
+    if (savedDensity === 'compact' || savedDensity === 'comfortable') page.dataset.density = savedDensity;
+    function syncDensity() {
+        if (!densityButton) return;
+        const compact = page.dataset.density === 'compact';
+        densityButton.textContent = compact ? 'Compact' : 'Comfortable';
+        densityButton.setAttribute('aria-pressed', String(compact));
+    }
+    syncDensity();
+    densityButton?.addEventListener('click', () => {
+        page.dataset.density = page.dataset.density === 'compact' ? 'comfortable' : 'compact';
+        localStorage.setItem('rrs-rate-density', page.dataset.density);
+        syncDensity();
     });
 
     clearBtn?.addEventListener('click', () => {

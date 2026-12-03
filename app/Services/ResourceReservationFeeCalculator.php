@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Enums\ReservationItemStatus;
 use App\Models\Reservation;
 use App\Models\ResourceRate;
-use App\Models\ResourcePaymentDiscountRule;
 use App\Models\Resource;
 use App\Services\AnnexureRateCardImporter;
 use Illuminate\Support\Carbon;
@@ -99,13 +98,9 @@ class ResourceReservationFeeCalculator
         }
 
         $subtotalMinor = $baseMinor + $extraMinor;
-        $category = Str::slug((string) ($reservation->requester?->user_type ?: $reservation->requester?->roleSlug() ?: 'default'), '_');
-        $discountRule = ResourcePaymentDiscountRule::query()->where('customer_category', $category)->first();
-        $configuredDiscount = $discountRule
-            ? ($discountRule->is_active ? (float) $discountRule->discount_percent : 0)
-            : (float) config('payments.resource_rate_discounts.'.$category, 0);
-        $discountPercent = min(100, max(0, $configuredDiscount));
-        $discountMinor = (int) round($subtotalMinor * $discountPercent / 100, 0, PHP_ROUND_HALF_UP);
+        // Category discounts are no longer part of resource reservation pricing.
+        $discountPercent = 0.0;
+        $discountMinor = 0;
         $taxMinor = 0;
         $allocatedDiscount = 0;
         foreach ($lines as $index => $line) {

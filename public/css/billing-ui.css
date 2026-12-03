@@ -1,0 +1,145 @@
+:root {
+    --billing-page-bg: #f2f5f9;
+    --billing-card-bg: #ffffff;
+    --billing-card-soft: #f8fafc;
+    --billing-border: #dce4ee;
+    --billing-ink: #17263c;
+    --billing-muted: #586a80;
+    --billing-accent: #1769c2;
+    --billing-spacing-1: 4px;
+    --billing-spacing-2: 8px;
+    --billing-spacing-3: 12px;
+    --billing-spacing-4: 16px;
+    --billing-spacing-6: 24px;
+    --billing-text-xs: 12px;
+    --billing-text-sm: 14px;
+    --billing-text-lg: 20px;
+}
+
+body:has(.rp-page) { color: var(--billing-ink); }
+body.billing-invoice-page { min-height: 100vh; color: var(--billing-ink); }
+.rp-page { color: var(--billing-ink); }
+.rp-page :is(small, .small, .text-muted, .rr-muted, .rp-search-hint, .rph-stat-detail) { font-size: max(var(--billing-text-xs), .75rem) !important; }
+.rp-page :is(.rr-money, .rr-stat-money, .rr-stat-date, .rp-line strong, .invoice-table .numeric, .invoice-number, .invoice-totals strong) { font-variant-numeric: tabular-nums; }
+.rp-page .rsv-table td.text-end,
+.billing-invoice-page :is(.invoice-table .numeric, .invoice-totals strong, .invoice-number) { font-variant-numeric: tabular-nums; }
+.rr-admin .rr-page-heading {
+    min-height: 0; margin: 0 0 1rem; padding: 1rem 1.2rem; border: 1px solid var(--billing-border); border-radius: 12px;
+    background: var(--billing-card-bg); box-shadow: 0 1px 3px rgba(16,24,40,.06); color: var(--billing-ink);
+}
+.rp-page .rd-hero {
+    min-height: 0; margin: 0 0 1.25rem; padding: 2rem 2rem 1.75rem; border: 0; border-radius: 24px;
+    background: linear-gradient(135deg, #0d1f54 0%, #1769c2 45%, #5b4fc9 80%, #7c3aed 100%);
+    box-shadow: 0 20px 60px rgba(15,31,84,.3); color: #fff;
+}
+.rp-page .rd-hero__copy h1,
+.rr-admin .rr-page-heading h1 { margin: 0; color: var(--billing-ink); font-size: 1.45rem; font-weight: 750; letter-spacing: -.02em; }
+.rp-page .rd-hero__sub,
+.rr-admin .rr-page-heading p { margin: .2rem 0 0; color: var(--billing-muted); font-size: .875rem; }
+.rp-page .rd-hero .rd-hero__copy h1,
+.rp-page .rd-hero .rd-hero__sub { color: #fff; }
+.rp-page .rd-hero .billing-breadcrumb,
+.rp-page .rd-hero .billing-breadcrumb a { color: rgba(255,255,255,.9); }
+.billing-breadcrumb { display: flex; align-items: center; gap: .45rem; margin-bottom: .25rem; color: var(--billing-muted); font-size: 12px; }
+.billing-breadcrumb a { color: #245b9f; text-decoration: none; }
+.billing-breadcrumb a:hover { text-decoration: underline; }
+.billing-heading-actions { display: flex; align-items: center; gap: .6rem; }
+.rr-admin .rr-back-link,
+.rp-page .rd-btn--outline { border-color: #c7d3e1; background: #fff; color: #24466d; }
+.rr-admin .rr-back-link:hover,
+.rp-page .rd-btn--outline:hover { border-color: #7da9da; background: #f4f8fd; color: #123a7a; }
+.rp-page .rd-hero .rd-btn--outline { border-color: rgba(255,255,255,.72); background: rgba(255,255,255,.08); color: #fff; }
+.rp-page .rd-hero .rd-btn--outline:hover { border-color: #fff; background: rgba(255,255,255,.18); color: #fff; }
+.rp-page.rr-admin .rr-dashboard-page-heading {
+    min-height: 0; margin: 0 0 1.5rem; padding: 2rem 2rem 1.75rem; overflow: hidden;
+    border: 0; border-radius: 24px; color: #fff;
+    background: linear-gradient(135deg, #0d1f54 0%, #1769c2 45%, #5b4fc9 80%, #7c3aed 100%);
+    box-shadow: 0 20px 60px rgba(15,31,84,.28);
+}
+.rp-page.rr-admin .rr-dashboard-page-heading h1,
+.rp-page.rr-admin .rr-dashboard-page-heading .rd-hero__sub,
+.rp-page.rr-admin .rr-dashboard-page-heading .billing-breadcrumb,
+.rp-page.rr-admin .rr-dashboard-page-heading .billing-breadcrumb a { color: #fff; }
+.rp-page.rr-admin .rr-dashboard-page-heading .billing-breadcrumb a { opacity: .82; }
+.rp-page.rr-admin .rr-dashboard-page-heading .rr-back-link { border-color: rgba(255,255,255,.72); background: rgba(255,255,255,.08); color: #fff; }
+.rp-page.rr-admin .rr-dashboard-page-heading .rr-back-link:hover { background: rgba(255,255,255,.18); color: #fff; }
+.rr-hero-add-rate { cursor: pointer; }
+.billing-invoice-page .invoice-actions { align-items: center; }
+.rp-page :is(button,a,input,select,[tabindex]):focus-visible { outline: 3px solid rgba(37,99,235,.45); outline-offset: 2px; }
+.billing-page-size { display: inline-flex; align-items: center; gap: 6px; color: var(--billing-muted); font-size: 12px; }
+.billing-page-size select { min-height: 36px; padding: 4px 24px 4px 8px; border: 1px solid var(--billing-border); border-radius: 8px; background: #fff; color: var(--billing-ink); }
+.rr-admin .rr-stat-money { font-size: clamp(1rem,1.6vw,1.35rem) !important; }
+.rr-admin .rr-stat-date { font-size: 1.1rem !important; }
+.rr-currency-field { display: flex; align-items: center; overflow: hidden; min-height: 44px; border: 1px solid #cbd7e5; border-radius: 9px; background: #fff; }
+.rr-currency-field > span { padding: 0 10px; color: #4e6179; font-size: 12px; font-weight: 650; }
+.rr-currency-field .form-control { min-height: 42px; border: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.rr-currency-field:focus-within { border-color: #4c8bd2; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+.rr-new-rate { min-height: 40px; border-radius: 9px; font-weight: 650; }
+.rr-admin .rr-management[hidden], .rr-admin .rr-stats[hidden] { display: none !important; }
+.rr-admin .rr-history-body.is-loading { position: relative; min-height: 120px; opacity: .7; }
+.rr-admin .rr-history-body.is-loading::after { position: absolute; inset: 0; background: linear-gradient(100deg,transparent 20%,rgba(226,232,240,.65) 45%,transparent 70%); background-size: 200% 100%; content: ''; animation: billing-shimmer 1.2s linear infinite; pointer-events: none; }
+.rp-history-page .rph-section-body.is-loading { position: relative; min-height: 120px; opacity: .75; }
+.rp-history-page .rph-section-body.is-loading::after { position: absolute; inset: 0; background: linear-gradient(100deg,transparent 20%,rgba(226,232,240,.65) 45%,transparent 70%); background-size: 200% 100%; content: ''; animation: billing-shimmer 1.2s linear infinite; pointer-events: none; }
+.rr-admin .rsv-table thead { position: sticky; top: 0; z-index: 2; }
+.rr-admin .rsv-table thead th { position: sticky; top: 0; z-index: 3; }
+.rr-admin .rr-stats.rc-cards { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.rr-admin .rr-stat-link { color: inherit; text-decoration: none; }
+.rr-admin .rr-stat-link:hover { color: inherit; transform: translateY(-2px); }
+.rr-admin .rr-stat-link:focus-visible { outline: 3px solid rgba(37,99,235,.45); outline-offset: 2px; }
+.rr-admin #rr-rate-table { width: 1354px !important; min-width: 1354px !important; table-layout: fixed !important; }
+.rr-admin #rr-rate-table th:nth-child(1), .rr-admin #rr-rate-table td:nth-child(1) { width: 44px !important; }
+.rr-admin #rr-rate-table th:nth-child(2), .rr-admin #rr-rate-table td:nth-child(2) { width: 160px !important; }
+.rr-admin #rr-rate-table th:nth-child(3), .rr-admin #rr-rate-table td:nth-child(3) { width: 160px !important; }
+.rr-admin #rr-rate-table th:nth-child(4), .rr-admin #rr-rate-table td:nth-child(4) { width: 200px !important; }
+.rr-admin #rr-rate-table th:nth-child(5), .rr-admin #rr-rate-table td:nth-child(5) { width: 160px !important; }
+.rr-admin #rr-rate-table th:nth-child(6), .rr-admin #rr-rate-table td:nth-child(6) { width: 170px !important; }
+.rr-admin #rr-rate-table th:nth-child(7), .rr-admin #rr-rate-table td:nth-child(7) { width: 210px !important; }
+.rr-admin #rr-rate-table th:nth-child(8), .rr-admin #rr-rate-table td:nth-child(8) { width: 110px !important; }
+.rr-admin #rr-rate-table th:nth-child(9), .rr-admin #rr-rate-table td:nth-child(9) { width: 140px !important; }
+.rr-admin #rr-rate-table th,
+.rr-admin #rr-rate-table td { overflow: hidden; text-overflow: ellipsis; }
+.rr-admin #rr-rate-table .rr-actions { flex-wrap: nowrap; justify-content: flex-end; gap: 6px; }
+.rr-admin #rr-rate-table .rr-actions .rsv-icon-btn { flex: 0 0 34px; }
+.rr-admin #rr-rate-table .rr-money { white-space: nowrap; }
+.rr-admin #rr-rate-table tbody td { font-size: 13px; }
+.rr-admin #rr-rate-table thead th { white-space: nowrap; }
+.rr-admin #rr-rate-table .rr-select-column { width: 40px; }
+.rr-admin #rr-add-rate { margin-bottom: 1rem; border-radius: 14px !important; box-shadow: 0 8px 24px rgba(16,38,70,.075); }
+.rr-admin .rr-add-rate-card .rr-field-error.is-visible { display: block; margin: 4px 0 0; color: #b42318; font-size: 12px; }
+.rr-admin .rr-add-rate-card .form-control.is-invalid { border-color: #dc3545; }
+.rr-admin .rr-bulk-action { width: auto; min-width: 160px; }
+.rr-admin .rr-bulk-toolbar .btn:disabled { opacity: .55; }
+.rr-admin .rr-import-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.rr-admin .rr-catalog-filters .rr-field { min-width: 130px; }
+.rr-admin .rr-catalog-filters .rr-rate-search { flex: 1 1 240px; }
+.rr-admin .rr-density-toggle { color: #315477; }
+.rr-admin .rr-rate-table-scroll { max-height: min(68vh, 780px); overflow: auto; border: 1px solid var(--billing-border); border-radius: 11px; }
+.rr-admin .rr-rate-table-scroll .rr-bulk-toolbar { position: sticky; top: 0; z-index: 5; }
+.rr-admin .rr-pager-controls { display: flex; align-items: center; gap: 8px; }
+.rr-admin .rsv-table { font-variant-numeric: tabular-nums; }
+.rr-admin .rsv-table th button.rr-sort { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-transform: inherit; cursor: pointer; }
+.rr-admin .rr-select-column { width: 42px; text-align: center; }
+.rr-admin .rr-bulk-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px; border: 1px solid var(--billing-border); border-radius: 10px; background: var(--billing-card-soft); }
+.rr-admin .rr-density-toggle[aria-pressed="true"] { background: #eaf2fb; }
+.rr-admin[data-density="compact"] .rsv-table tbody td { padding-top: .38rem; padding-bottom: .38rem; }
+.rr-admin[data-density="comfortable"] .rsv-table tbody td { padding-top: .85rem; padding-bottom: .85rem; }
+.rp-history-page[data-density="compact"] .rph-table tbody td { padding-top: .38rem; padding-bottom: .38rem; }
+.rp-history-page[data-density="comfortable"] .rph-table tbody td { padding-top: .75rem; padding-bottom: .75rem; }
+.rp-history-page .rph-table thead th { position: sticky; top: 0; z-index: 3; }
+.rp-history-page .table-responsive { max-height: min(68vh, 780px); overflow: auto; }
+.billing-toast { position: fixed; right: 1rem; bottom: 1rem; z-index: 1090; display: flex; align-items: center; gap: 1rem; max-width: min(440px, calc(100vw - 2rem)); padding: 12px 16px; border: 1px solid #b9d9c8; border-radius: 10px; background: #f0fbf5; color: #145b3b; box-shadow: 0 8px 24px rgba(15,23,42,.16); font-size: 14px; }
+.billing-toast button { padding: 0; border: 0; background: none; color: #145b3b; font-weight: 750; text-decoration: underline; }
+.billing-empty { padding: 2rem 1rem; color: var(--billing-muted); text-align: center; }
+.billing-empty strong { display: block; margin-bottom: 4px; color: var(--billing-ink); }
+.rr-import-preview .table-responsive { max-height: 50vh; }
+.rr-import-preview tr.is-invalid-row { background: #fff1f0; }
+.rr-import-preview .rr-row-error { color: #a4262c; font-size: 12px; }
+
+@keyframes billing-shimmer { to { background-position: -200% 0; } }
+
+@media (max-width: 767.98px) { .billing-heading-actions { gap: 6px; } .rp-page .rd-hero { align-items: flex-start; flex-direction: column; } .rr-admin .rr-page-heading { align-items: flex-start; flex-direction: column; } }
+@media (max-width: 1100px) { .rr-admin .rr-stats.rc-cards { grid-template-columns: repeat(3, minmax(0,1fr)); } }
+@media (max-width: 767.98px) { .rr-admin .rr-stats.rc-cards { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 767.98px) { .rp-page .rd-hero { padding: 1.2rem 1rem 1.1rem; border-radius: 16px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+@media print { body.billing-invoice-page { background: #fff !important; color: #17263c !important; } }

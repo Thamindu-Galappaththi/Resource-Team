@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="{{ asset('css/icons/tabler-icons/tabler-icons.css') }}">
     <link rel="stylesheet" href="{{ asset('css/resource-invoice-print.css') }}?v=4">
     <link rel="stylesheet" href="{{ asset('css/resource-payment-record.css') }}?v=5">
+    <link rel="stylesheet" href="{{ asset('css/billing-ui.css') }}?v=2">
 </head>
 @php
     $requester = $reservation->requester ?? $reservation->createdBy;
@@ -28,7 +29,7 @@
     $statusLabel = $isPaid ? 'Paid' : ($isDraft ? 'Draft' : 'Unpaid');
     $money = fn ($amount) => 'LKR '.number_format((float) $amount, 2);
 @endphp
-<body>
+<body class="billing-invoice-page">
     <div class="invoice-page">
         <nav class="invoice-actions" aria-label="Invoice actions">
             <a class="invoice-button is-secondary" href="{{ route('payments.resources') }}"><i class="ti ti-arrow-left" aria-hidden="true"></i> Back to payments</a>
@@ -112,7 +113,6 @@
 
                 <section class="invoice-totals" aria-label="Invoice totals">
                     <div class="total-row"><span>Subtotal</span><strong>{{ $money($breakdown['subtotal'] ?? 0) }}</strong></div>
-                    <div class="total-row"><span>Discount <small>({{ rtrim(rtrim(number_format((float) ($breakdown['discount_percent'] ?? 0), 2), '0'), '.') }}%)</small></span><strong class="discount-value">− {{ $money($breakdown['discount'] ?? 0) }}</strong></div>
                     <div class="total-row"><span>Tax <small>({{ $breakdown['tax_percent'] === null ? 'per resource rate' : rtrim(rtrim(number_format((float) $breakdown['tax_percent'], 3), '0'), '.').'%' }})</small></span><strong>{{ $money($breakdown['tax_fee'] ?? 0) }}</strong></div>
                     <div class="total-due"><span>Total amount due</span><strong>{{ $money($breakdown['total'] ?? 0) }}</strong></div>
                 </section>
@@ -160,5 +160,6 @@
             });
         </script>
     @endif
+    <script src="{{ asset('js/billing-ui.js') }}?v=2"></script>
 </body>
 </html>

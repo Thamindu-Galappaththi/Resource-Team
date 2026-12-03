@@ -158,7 +158,7 @@ class ResourcePaymentTest extends TestCase
             ->assertOk()->assertJsonPath('billable_extra_hours', 0.5)->assertJsonPath('extra_hour_fee', 1250)->assertJsonPath('total', 6250);
     }
 
-    public function test_tax_is_applied_after_discount_and_currency_rounds_half_up_to_cents(): void
+    public function test_category_discounts_are_not_applied_and_tax_rounds_half_up_to_cents(): void
     {
         config(['payments.resource_rate_discounts.staff' => 10]);
         $user = User::factory()->role('admin')->create();
@@ -167,10 +167,10 @@ class ResourcePaymentTest extends TestCase
 
         $this->actingAs($user)->getJson(route('payments.resources.lookup', ['reference' => $reservation->reference, 'extra_hours' => 0.5]))
             ->assertOk()->assertJsonPath('extra_hour_fee', 5.01)->assertJsonPath('subtotal', 105.02)
-            ->assertJsonPath('discount', 10.5)->assertJsonPath('tax_fee', 9.45)->assertJsonPath('total', 103.97);
+            ->assertJsonPath('discount', 0)->assertJsonPath('tax_fee', 10.5)->assertJsonPath('total', 115.52);
     }
 
-    public function test_100_percent_customer_category_discount_reduces_taxable_total_to_zero(): void
+    public function test_100_percent_category_discount_rule_does_not_change_invoice_total(): void
     {
         config(['payments.resource_rate_discounts.student' => 100]);
         $user = User::factory()->role('admin')->create();
@@ -178,7 +178,7 @@ class ResourcePaymentTest extends TestCase
         $reservation = $this->reservationWithRate(['base_fee' => 5000, 'base_duration_hours' => 2, 'extra_hour_rate' => 2500, 'tax_percent' => 15], '09:00:00', '11:00:00', $requester);
 
         $this->actingAs($user)->getJson(route('payments.resources.lookup', ['reference' => $reservation->reference, 'extra_hours' => 0.5]))
-            ->assertOk()->assertJsonPath('discount', 6250)->assertJsonPath('tax_fee', 0)->assertJsonPath('total', 0);
+            ->assertOk()->assertJsonPath('discount', 0)->assertJsonPath('tax_fee', 937.5)->assertJsonPath('total', 7187.5);
     }
 
     public function test_missing_and_expired_rates_return_zero_values_and_rate_warning_state(): void
@@ -287,10 +287,10 @@ class ResourcePaymentTest extends TestCase
         $this->actingAs($finance)->from(route('payments.rates.index'))
             ->post(route('payments.discounts.store'), ['customer_category' => 'student', 'discount_percent' => 20])
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('rr_tab', 'discounts')
-            ->assertRedirect(route('payments.rates.index').'#rr-discounts');
+            ->assertSessionHas('rr_tab', 'rates')
+            ->assertRedirect(route('payments.rates.index').'#rr-rates');
         $this->actingAs($finance)->getJson(route('payments.resources.lookup', ['reference' => $reservation->reference]))
-            ->assertOk()->assertJsonPath('discount_percent', 20)->assertJsonPath('discount', 1000)->assertJsonPath('total', 4000);
+            ->assertOk()->assertJsonPath('discount_percent', 0)->assertJsonPath('discount', 0)->assertJsonPath('total', 5000);
 
         $rule = \App\Models\ResourcePaymentDiscountRule::query()->where('customer_category', 'student')->firstOrFail();
         $this->put(route('payments.discounts.update', $rule), ['customer_category' => 'student', 'discount_percent' => 25])->assertSessionHasNoErrors();
@@ -302,12 +302,12 @@ class ResourcePaymentTest extends TestCase
         $this->assertDatabaseHas('resource_payment_discount_audits', ['discount_rule_id' => $rule->id, 'action' => 'deactivated']);
         $this->get(route('payments.rates.index'))
             ->assertOk()
-            ->assertSee('title="Activate"', false)
-            ->assertSee('ti-circle-check', false);
+            ->assertSee('Rate catalog')
+            ->assertDontSee('Customer category discounts');
         $this->patch(route('payments.discounts.activate', $rule))->assertSessionHasNoErrors();
         $this->assertTrue($rule->fresh()->is_active);
         $this->getJson(route('payments.resources.lookup', ['reference' => $reservation->reference]))
-            ->assertOk()->assertJsonPath('discount_percent', 25)->assertJsonPath('total', 3750);
+            ->assertOk()->assertJsonPath('discount_percent', 0)->assertJsonPath('total', 5000);
         $this->assertDatabaseHas('resource_payment_discount_audits', ['discount_rule_id' => $rule->id, 'action' => 'activated']);
     }
 
@@ -330,18 +330,58 @@ class ResourcePaymentTest extends TestCase
         $this->actingAs(User::factory()->role('coordinator')->create())->get(route('payments.rates.index'))->assertForbidden();
     }
 
-    public function test_rate_and_discount_history_paginates(): void
+    public function test_rate_validation_requires_positive_half_day_not_above_daily_and_blocks_active_duplicates(): void
+    {
+        $this->seed(ResourceRateSeeder::class);
+        $finance = User::factory()->role('admin')->create();
+        $category = ResourceCategory::query()->create(['name' => 'Rate Validation Category']);
+        $type = ResourceType::query()->create(['resource_category_id' => $category->id, 'name' => 'Rate Validation Type']);
+        $payload = [
+            'location_id' => Location::query()->value('id'),
+            'resource_category_id' => $category->id,
+            'resource_type_id' => $type->id,
+            'daily_rate' => '1,500.00',
+            'half_day_rate' => '900.00',
+            'status' => 'active',
+        ];
+
+        $this->actingAs($finance)->postJson(route('payments.rates.store'), array_replace($payload, ['daily_rate' => '0']))
+            ->assertUnprocessable()->assertJsonValidationErrors('daily_rate');
+        $this->postJson(route('payments.rates.store'), array_replace($payload, ['half_day_rate' => '1,600']))
+            ->assertUnprocessable()->assertJsonValidationErrors('half_day_rate');
+
+        $this->post(route('payments.rates.store'), $payload)->assertSessionHasNoErrors();
+        $rate = ResourceRate::query()->where('resource_name', $type->name)->firstOrFail();
+        $this->assertSame('1500.00', $rate->daily_rate);
+        $this->postJson(route('payments.rates.store'), $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors('effective_from');
+    }
+
+    public function test_catalog_labels_null_locations_as_all_locations_and_allows_editing_them(): void
     {
         $this->seed(ResourceRateSeeder::class);
         $finance = User::factory()->role('admin')->create();
         $rate = ResourceRate::query()->firstOrFail();
-        $rule = ResourcePaymentDiscountRule::query()->create([
-            'customer_category' => 'history',
-            'discount_percent' => 5,
-            'is_active' => true,
-            'created_by' => $finance->id,
-            'updated_by' => $finance->id,
-        ]);
+        $rate->update(['location_id' => null]);
+
+        $this->actingAs($finance)->get(route('payments.rates.index', ['catalog_status' => 'all']))
+            ->assertOk()->assertSee('All locations')->assertDontSee('<td data-label="Location">—</td>', false);
+        $this->put(route('payments.rates.update', $rate), [
+            'location_id' => '',
+            'resource_category_id' => $rate->resourceType->resource_category_id,
+            'resource_type_id' => $rate->resource_type_id,
+            'daily_rate' => $rate->daily_rate ?? $rate->base_fee,
+            'half_day_rate' => $rate->half_day_rate ?? $rate->base_fee,
+            'status' => 'active',
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('resource_rates', ['id' => $rate->id, 'location_id' => null]);
+    }
+
+    public function test_rate_history_paginates_and_shows_audit_changes(): void
+    {
+        $this->seed(ResourceRateSeeder::class);
+        $finance = User::factory()->role('admin')->create();
+        $rate = ResourceRate::query()->firstOrFail();
         foreach (range(1, 11) as $i) {
             ResourceRateAudit::query()->create([
                 'resource_rate_id' => $rate->id,
@@ -349,24 +389,15 @@ class ResourcePaymentTest extends TestCase
                 'action' => 'updated',
                 'new_values' => ['base_fee' => 91000 + $i],
             ]);
-            ResourcePaymentDiscountAudit::query()->create([
-                'discount_rule_id' => $rule->id,
-                'actor_id' => $finance->id,
-                'action' => 'updated',
-                'new_values' => ['discount_percent' => 70 + $i],
-            ]);
         }
 
         $this->actingAs($finance)->get(route('payments.rates.index'))
             ->assertOk()
             ->assertSee('Showing 1–10 of 11')
             ->assertSee('rate_page=2', false)
-            ->assertSee('discount_page=2', false)
             ->assertSee('View info')
             ->assertSee('LKR 91,011.00')
-            ->assertDontSee('LKR 91,001.00')
-            ->assertSee('81%')
-            ->assertDontSee('71%');
+            ->assertDontSee('LKR 91,001.00');
 
         $this->get(route('payments.rates.index', ['rate_page' => 2]))
             ->assertOk()
@@ -377,9 +408,6 @@ class ResourcePaymentTest extends TestCase
             'X-Requested-With' => 'XMLHttpRequest',
         ])->assertOk()->assertSee('LKR 91,001.00')->assertDontSee('Rate catalog');
 
-        $this->get(route('payments.rates.index', ['discount_page' => 2]))
-            ->assertOk()
-            ->assertSee('71%');
     }
 
     public function test_rate_catalog_paginates(): void

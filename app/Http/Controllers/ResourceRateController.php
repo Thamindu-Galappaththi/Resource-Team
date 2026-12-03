@@ -45,7 +45,10 @@ class ResourceRateController extends Controller
         $catalogSearch = trim((string) $request->query('catalog_search', ''));
         $catalogCategory = trim((string) $request->query('catalog_category', ''));
         $catalogType = trim((string) $request->query('catalog_type', ''));
+        $catalogLocation = (string) $request->query('catalog_location', '');
         $catalogStatus = (string) $request->query('catalog_status', 'active');
+        $catalogPerPage = (int) $request->query('catalog_per_page', 10);
+        if (! in_array($catalogPerPage, [10, 25, 50], true)) $catalogPerPage = 10;
         if (! in_array($catalogStatus, ['active', 'inactive', 'all'], true)) {
             $catalogStatus = 'active';
         }
@@ -65,20 +68,29 @@ class ResourceRateController extends Controller
         if ($catalogType !== '' && ctype_digit($catalogType)) {
             $catalogQuery->where('resource_type_id', (int) $catalogType);
         }
+        if ($catalogLocation === 'missing') $catalogQuery->whereNull('location_id');
         if ($catalogStatus !== 'all') {
             $catalogQuery->where('is_active', $catalogStatus === 'active');
         }
-        $rates = $catalogQuery->paginate(10, ['*'], 'catalog_page')->withQueryString()->fragment('rr-rate-catalog');
+        $rates = $catalogQuery->paginate($catalogPerPage, ['*'], 'catalog_page')->withQueryString()->fragment('rr-rate-catalog');
 
         $data = [
             'rates' => $rates,
             'catalogSearch' => $catalogSearch,
             'catalogCategory' => $catalogCategory,
             'catalogType' => $catalogType,
+            'catalogLocation' => $catalogLocation,
             'catalogStatus' => $catalogStatus,
+            'catalogPerPage' => $catalogPerPage,
             'categories' => $categories,
             'rateCount' => ResourceRate::query()->count(),
             'activeRateCount' => ResourceRate::query()->where('is_active', true)->count(),
+            // base_fee is the canonical legacy column and is kept in sync with
+            // daily_rate by rate writes. Using it also keeps catalogs loadable
+            // on installations that have not added the newer optional columns yet.
+            'averageDailyRate' => ResourceRate::query()->where('is_active', true)->avg('base_fee'),
+            'missingLocationCount' => ResourceRate::query()->whereNull('location_id')->count(),
+            'lastRateUpdated' => ResourceRate::query()->max('updated_at'),
             'activeDiscountCount' => ResourcePaymentDiscountRule::query()->where('is_active', true)->count(),
             'types' => $types,
             'locations' => $locations,
@@ -104,7 +116,9 @@ class ResourceRateController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $this->importRateRow($request, $this->validatedRate($request), null);
+        $data = $this->validatedRate($request);
+        $this->assertNoOverlap($data);
+        $this->importRateRow($request, $data, null);
 
         return back()->with('success', 'Resource rate added.');
     }
@@ -114,10 +128,11 @@ class ResourceRateController extends Controller
         $data = $this->validatedRate($request);
         $old = $rate->only(['location_id', 'resource_type_id', 'resource_name', 'daily_rate', 'half_day_rate', 'is_active']);
         $locationId = $data['location_id'] ?? null;
-        $this->assertNoOverlap([
+        if (($data['status'] ?? 'active') === 'active') $this->assertNoOverlap([
             'location_id' => $locationId,
             'resource_name' => $data['resource_name'],
             'resource_id' => null,
+            'resource_type_id' => $data['resource_type_id'],
             'effective_from' => $rate->effective_from?->toDateString() ?: now()->toDateString(),
             'effective_to' => $rate->effective_to?->toDateString(),
         ], $rate->id);
@@ -169,6 +184,61 @@ class ResourceRateController extends Controller
         ]);
     }
 
+    public function bulkStatus(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:100'],
+            'ids.*' => ['required', 'integer', 'exists:resource_rates,id'],
+            'status' => ['required', Rule::in(['active', 'inactive'])],
+        ]);
+        $activate = $data['status'] === 'active';
+
+        DB::transaction(function () use ($request, $data, $activate) {
+            foreach (ResourceRate::query()->whereIn('id', $data['ids'])->lockForUpdate()->get() as $rate) {
+                if ($activate) {
+                    $this->assertNoOverlap([
+                        'location_id' => $rate->location_id,
+                        'resource_name' => $rate->resource_name,
+                        'resource_id' => $rate->resource_id,
+                        'resource_type_id' => $rate->resource_type_id,
+                        'effective_from' => $rate->effective_from?->toDateString(),
+                        'effective_to' => $rate->effective_to?->toDateString(),
+                    ], $rate->id);
+                }
+                $old = $rate->only(['location_id', 'resource_type_id', 'resource_name', 'daily_rate', 'half_day_rate', 'is_active']);
+                $rate->update(['is_active' => $activate, 'updated_by' => $request->user()->id]);
+                $this->audit($request, $rate, $activate ? 'activated' : 'deactivated', $old, $rate->fresh()->only(array_keys($old)));
+            }
+        });
+
+        return response()->json(['ok' => true, 'message' => $activate ? 'Rates activated.' : 'Rates deactivated.']);
+    }
+
+    public function bulkAdjust(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:100'],
+            'ids.*' => ['required', 'integer', 'exists:resource_rates,id'],
+            'percent' => ['required', 'numeric', 'gt:-100', 'lte:1000'],
+        ]);
+        $factor = 1 + ((float) $data['percent'] / 100);
+
+        DB::transaction(function () use ($request, $data, $factor) {
+            foreach (ResourceRate::query()->whereIn('id', $data['ids'])->lockForUpdate()->get() as $rate) {
+                $old = $rate->only(['daily_rate', 'half_day_rate', 'base_fee']);
+                $daily = round((float) ($rate->daily_rate ?? $rate->base_fee) * $factor, 2);
+                $half = round((float) ($rate->half_day_rate ?? $rate->base_fee) * $factor, 2);
+                if ($daily <= 0 || $half <= 0 || $half > $daily) {
+                    throw ValidationException::withMessages(['percent' => "The adjustment would create invalid pricing for {$rate->resource_name}."]);
+                }
+                $rate->update(['daily_rate' => $daily, 'half_day_rate' => $half, 'base_fee' => $daily, 'updated_by' => $request->user()->id]);
+                $this->audit($request, $rate, 'bulk_adjusted', $old, $rate->fresh()->only(array_keys($old)));
+            }
+        });
+
+        return response()->json(['ok' => true, 'message' => 'Selected rates adjusted.']);
+    }
+
     public function deactivate(Request $request, ResourceRate $rate): RedirectResponse|JsonResponse
     {
         $old = $rate->only(['resource_type_id', 'resource_id', 'location_id', 'resource_name', 'daily_rate', 'half_day_rate', 'photo_path', 'base_fee', 'base_duration_hours', 'extra_hour_rate', 'tax_percent', 'effective_from', 'effective_to', 'is_active']);
@@ -186,6 +256,7 @@ class ResourceRateController extends Controller
             'location_id' => $rate->location_id,
             'resource_name' => $rate->resource_name,
             'resource_id' => $rate->resource_id,
+            'resource_type_id' => $rate->resource_type_id,
             'effective_from' => $rate->effective_from?->toDateString(),
             'effective_to' => $rate->effective_to?->toDateString(),
         ], $rate->id);
@@ -212,7 +283,7 @@ class ResourceRateController extends Controller
             $this->auditDiscount($request, $rule, 'created', null, $rule->only(['customer_category', 'discount_percent', 'is_active']));
         });
 
-        return $this->finished($request, 'Customer category discount saved.', 'discounts');
+        return $this->finished($request, 'Customer category discount saved. Resource invoices do not apply category discounts.', 'rates');
     }
 
     public function updateDiscount(Request $request, ResourcePaymentDiscountRule $rule): RedirectResponse|JsonResponse
@@ -230,7 +301,7 @@ class ResourceRateController extends Controller
             $this->auditDiscount($request, $rule, 'updated', $old, $rule->fresh()->only(array_keys($old)));
         });
 
-        return $this->finished($request, 'Customer category discount updated.', 'discounts');
+        return $this->finished($request, 'Customer category discount updated. Resource invoices do not apply category discounts.', 'rates');
     }
 
     public function deactivateDiscount(Request $request, ResourcePaymentDiscountRule $rule): RedirectResponse|JsonResponse
@@ -241,7 +312,7 @@ class ResourceRateController extends Controller
             $this->auditDiscount($request, $rule, 'deactivated', $old, $rule->fresh()->only(array_keys($old)));
         });
 
-        return $this->finished($request, 'Customer category discount deactivated.', 'discounts');
+        return $this->finished($request, 'Customer category discount deactivated.', 'rates');
     }
 
     public function activateDiscount(Request $request, ResourcePaymentDiscountRule $rule): RedirectResponse|JsonResponse
@@ -252,7 +323,7 @@ class ResourceRateController extends Controller
             $this->auditDiscount($request, $rule, 'activated', $old, $rule->fresh()->only(array_keys($old)));
         });
 
-        return $this->finished($request, 'Customer category discount activated.', 'discounts');
+        return $this->finished($request, 'Customer category discount activated. Resource invoices do not apply category discounts.', 'rates');
     }
 
     private function finished(Request $request, string $message, string $tab = 'rates'): RedirectResponse|JsonResponse
@@ -272,20 +343,26 @@ class ResourceRateController extends Controller
 
     private function validatedRate(Request $request): array
     {
+        foreach (['daily_rate', 'half_day_rate'] as $field) {
+            if (is_string($request->input($field))) {
+                $request->merge([$field => str_replace(',', '', trim($request->input($field)))]);
+            }
+        }
+
         $data = $request->validate([
-            'location_id' => ['required', 'integer', Rule::exists('locations', 'id')],
+            'location_id' => ['nullable', 'integer', Rule::exists('locations', 'id')],
             'resource_category_id' => ['required', 'integer', 'exists:resource_categories,id'],
             'resource_type_id' => ['required', 'integer', Rule::exists('resource_types', 'id')->where('resource_category_id', $request->input('resource_category_id'))],
-            'daily_rate' => ['required', 'numeric', 'min:0', 'max:9999999999.99'],
-            'half_day_rate' => ['required', 'numeric', 'min:0', 'max:9999999999.99'],
+            'daily_rate' => ['required', 'numeric', 'gt:0', 'max:9999999999.99'],
+            'half_day_rate' => ['required', 'numeric', 'gt:0', 'lte:daily_rate', 'max:9999999999.99'],
             'status' => ['nullable', 'in:active,inactive'],
         ]);
-        $location = Location::query()->findOrFail($data['location_id']);
+        $location = Location::query()->find($data['location_id'] ?? null);
         $type = ResourceType::query()->with('category')->findOrFail($data['resource_type_id']);
 
         return [
-            'location' => $location->name,
-            'location_id' => $location->id,
+            'location' => $location?->name ?? 'All locations',
+            'location_id' => $location?->id,
             'resource_category' => $type->category?->name ?? '',
             'resource_type' => $type->name,
             'resource_type_id' => $type->id,
@@ -313,6 +390,7 @@ class ResourceRateController extends Controller
             ->whereRaw('LOWER(resource_name) = ?', [strtolower((string) ($data['resource_name'] ?? ''))])
             ->where('is_active', true)
             ->where('resource_id', $data['resource_id'] ?? null)
+            ->when(isset($data['resource_type_id']), fn ($rates) => $rates->where('resource_type_id', $data['resource_type_id']))
             ->when($exceptId, fn ($rates) => $rates->where('id', '<>', $exceptId))
             ->where(function ($rates) use ($data) {
                 $rates->whereNull('effective_to')->orWhereDate('effective_to', '>=', $data['effective_from']);
@@ -342,12 +420,20 @@ class ResourceRateController extends Controller
         $tz = config('reservations.display_timezone', 'Asia/Colombo');
 
         return collect($audits->items())->map(function ($audit) use ($types, $resources, $locations, $itemLabel, $tz) {
+            $old = $this->formatAudit($audit->old_values, $types, $resources, $locations)->keyBy('label');
+            $new = $this->formatAudit($audit->new_values, $types, $resources, $locations)->keyBy('label');
+            $details = $old->keys()->merge($new->keys())->unique()->map(function ($label) use ($old, $new) {
+                $before = $old->get($label)['value'] ?? '—';
+                $after = $new->get($label)['value'] ?? '—';
+                return $before === $after ? null : ['label' => $label, 'value' => $before.' → '.$after];
+            })->filter()->values();
+
             return [
                 'at' => $audit->created_at?->copy()->timezone($tz),
                 'item' => $itemLabel($audit),
                 'action' => ucfirst($audit->action),
                 'actor' => $audit->actor?->name ?? 'Unknown',
-                'details' => $this->formatAudit($audit->new_values, $types, $resources, $locations),
+                'details' => $details,
             ];
         })->values();
     }
