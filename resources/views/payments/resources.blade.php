@@ -5,7 +5,8 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/create-user.css') }}?v=15">
 <link rel="stylesheet" href="{{ asset('css/reservation-index.css') }}?v=18">
-<link rel="stylesheet" href="{{ asset('css/resource-payments.css') }}?v=13">
+<link rel="stylesheet" href="{{ asset('css/resource-payments.css') }}?v=49">
+<link rel="stylesheet" href="{{ asset('css/billing-ui.css') }}?v=3">
 <link rel="stylesheet" href="{{ asset('css/resource-payment-record.css') }}?v=5">
 <link rel="stylesheet" href="{{ asset('css/dashboard-role.css') }}?v={{ @filemtime(public_path('css/dashboard-role.css')) ?: time() }}">
 @endpush
@@ -14,6 +15,7 @@
 <div class="container-fluid mt-4 rsv-page rp-page">
     <header class="rd-hero rp-dashboard-hero">
         <div class="rd-hero__copy">
+            <nav class="billing-breadcrumb" aria-label="Breadcrumb"><a href="{{ route('payments.resources') }}">Billing</a><span aria-hidden="true">›</span><span>Invoicing</span></nav>
             <h1>Resource Payment &amp; Invoicing</h1>
             <p class="rd-hero__sub">Calculate usage charges, review invoices, and track reservation payment status.</p>
         </div>
@@ -102,4 +104,5 @@ window.RPIndex = {
 <script src="{{ asset('js/resource-payment-record.js') }}?v=5"></script>
 <script src="{{ asset('js/resource-select.js') }}?v=3"></script>
 <script src="{{ asset('js/resource-payments.js') }}?v=7"></script>
+<script src="{{ asset('js/billing-ui.js') }}?v=2"></script>
 @endpush

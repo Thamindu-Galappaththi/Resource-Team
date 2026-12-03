@@ -32,6 +32,7 @@ class ResourcePaymentController extends Controller
             'search' => ['nullable', 'string', 'max:120'],
             'tab' => ['nullable', 'in:payments,dashboard'],
             'section' => ['nullable', 'in:payments,dashboard,stats'],
+            'per_page' => ['nullable', 'integer', 'in:10,25,50'],
         ]);
 
         $applyDashboardFilters = function ($query) use ($filters) {
@@ -99,7 +100,8 @@ class ResourcePaymentController extends Controller
                     });
             });
         }
-        $payments = $paymentsQuery->latest('issued_at')->paginate(10)->withQueryString();
+        $perPage = (int) ($filters['per_page'] ?? 10);
+        $payments = $paymentsQuery->latest('issued_at')->paginate($perPage)->withQueryString();
         $resourceTypes = ResourceType::query()->orderBy('name')->get(['id', 'name']);
 
         $data = [

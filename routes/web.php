@@ -146,6 +146,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/resource-rates', [ResourceRateController::class, 'index'])->middleware('permission:payments.rates.manage')->name('rates.index');
         Route::post('/resource-rates', [ResourceRateController::class, 'store'])->middleware('permission:payments.rates.manage')->name('rates.store');
         Route::post('/resource-rates/import', [ResourceRateController::class, 'importCsv'])->middleware('permission:payments.rates.manage')->name('rates.import');
+        Route::post('/resource-rates/bulk-status', [ResourceRateController::class, 'bulkStatus'])->middleware('permission:payments.rates.manage')->name('rates.bulk-status');
+        Route::post('/resource-rates/bulk-adjust', [ResourceRateController::class, 'bulkAdjust'])->middleware('permission:payments.rates.manage')->name('rates.bulk-adjust');
         Route::get('/resource-rates/sample.csv', [ResourceRateController::class, 'downloadSample'])->middleware('permission:payments.rates.manage')->name('rates.sample');
         Route::put('/resource-rates/{rate}', [ResourceRateController::class, 'update'])->middleware('permission:payments.rates.manage')->name('rates.update');
         Route::patch('/resource-rates/{rate}/deactivate', [ResourceRateController::class, 'deactivate'])->middleware('permission:payments.rates.manage')->name('rates.deactivate');

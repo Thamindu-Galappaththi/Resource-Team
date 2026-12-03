@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="{{ asset('css/icons/tabler-icons/tabler-icons.css') }}">
     <link rel="stylesheet" href="{{ asset('css/resource-invoice-print.css') }}?v=4">
     <link rel="stylesheet" href="{{ asset('css/resource-payment-record.css') }}?v=5">
+    <link rel="stylesheet" href="{{ asset('css/billing-ui.css') }}?v=2">
 </head>
 @php
     $requester = $reservation->requester ?? $reservation->createdBy;
@@ -28,7 +29,7 @@
     $statusLabel = $isPaid ? 'Paid' : ($isDraft ? 'Draft' : 'Unpaid');
     $money = fn ($amount) => 'LKR '.number_format((float) $amount, 2);
 @endphp
-<body>
+<body class="billing-invoice-page">
     <div class="invoice-page">
         <nav class="invoice-actions" aria-label="Invoice actions">
             <a class="invoice-button is-secondary" href="{{ route('payments.resources') }}"><i class="ti ti-arrow-left" aria-hidden="true"></i> Back to payments</a>
@@ -159,5 +160,6 @@
             });
         </script>
     @endif
+    <script src="{{ asset('js/billing-ui.js') }}?v=2"></script>
 </body>
 </html>
