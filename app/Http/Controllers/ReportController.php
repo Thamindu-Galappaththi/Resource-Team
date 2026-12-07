@@ -16,6 +16,15 @@ class ReportController extends Controller
 {
     private const PER_PAGE = 10;
 
+    private const EXPORT_TYPES = [
+        'utilization',
+        'reservations',
+        'invoices',
+        'lecturers',
+        'hostel',
+        'canteen',
+    ];
+
     public function __construct(private readonly ReportService $reports) {}
 
     public function index(Request $request): Response
@@ -32,8 +41,8 @@ class ReportController extends Controller
     {
         $filters = $this->filterInput($request);
         $data = $this->reports->getReportData($filters);
-        $type = $request->query('export_type', 'reservations');
-        if (! in_array($type, ['utilization', 'reservations', 'lecturers'], true)) {
+        $type = (string) $request->query('export_type', 'reservations');
+        if (! in_array($type, self::EXPORT_TYPES, true)) {
             $type = 'reservations';
         }
 
@@ -50,7 +59,22 @@ class ReportController extends Controller
             fprintf($handle, chr(0xEF).chr(0xBB).chr(0xBF));
 
             if ($type === 'utilization') {
-                fputcsv($handle, ['Resource ID', 'Resource Name / Model', 'Serial No', 'Category', 'Type', 'Location', 'Status', 'Bookings Count', 'Booked Hours', 'Utilization %', 'Decision Recommendation']);
+                fputcsv($handle, [
+                    'Resource ID',
+                    'Resource Name',
+                    'Serial No',
+                    'Category',
+                    'Type',
+                    'Location',
+                    'Asset Status',
+                    'Confirmed Bookings',
+                    'Booked Hours',
+                    'Active Days',
+                    'Avg Duration (h)',
+                    'Working-Day Capacity (h)',
+                    'Working-Day Load %',
+                    'Usage Level',
+                ]);
                 foreach ($data['resource_utilization'] as $res) {
                     fputcsv($handle, [
                         $res['id'],
@@ -59,11 +83,37 @@ class ReportController extends Controller
                         $res['category'],
                         $res['type'],
                         $res['location'],
-                        ucfirst(str_replace('_', ' ', $res['status'])),
+                        $res['status_label'],
                         $res['total_bookings'],
                         $res['booked_hours'],
+                        $res['active_days'],
+                        $res['avg_duration_hrs'],
+                        $res['capacity_hours'],
                         $res['utilization_pct'].'%',
-                        $res['decision_recommendation'],
+                        $res['usage_label'],
+                    ]);
+                }
+            } elseif ($type === 'invoices') {
+                fputcsv($handle, [
+                    'Invoice Number',
+                    'Reservation Reference',
+                    'Location',
+                    'Requester',
+                    'Issued Date',
+                    'Total (LKR)',
+                    'Payment Status',
+                    'Payment Method',
+                ]);
+                foreach ($data['financial']['invoices']['rows'] as $inv) {
+                    fputcsv($handle, [
+                        $inv['invoice_number'],
+                        $inv['reference'],
+                        $inv['location'],
+                        $inv['requester'],
+                        $inv['issued_date'],
+                        number_format($inv['total_lkr'], 2, '.', ''),
+                        $inv['status'],
+                        $inv['payment_method'],
                     ]);
                 }
             } elseif ($type === 'lecturers') {
@@ -79,13 +129,44 @@ class ReportController extends Controller
                         $lec['status'] === 'all_paid' ? 'All Settled' : 'Has Unpaid',
                     ]);
                 }
+            } elseif ($type === 'hostel') {
+                fputcsv($handle, ['Reference', 'Guest', 'Location', 'Bed Group', 'Guests', 'Check-in', 'Check-out', 'Status']);
+                foreach ($data['hostel']['stays'] as $stay) {
+                    fputcsv($handle, [
+                        $stay['reference'],
+                        $stay['guest'],
+                        $stay['location'],
+                        $stay['bed_group'],
+                        $stay['guests'],
+                        $stay['check_in'],
+                        $stay['check_out'],
+                        $stay['status'],
+                    ]);
+                }
+            } elseif ($type === 'canteen') {
+                fputcsv($handle, ['Reference', 'Event / Order', 'Requester', 'Location', 'Meal Type', 'Date', 'Time', 'Meals', 'Status']);
+                foreach ($data['canteen']['orders'] as $order) {
+                    fputcsv($handle, [
+                        $order['reference'],
+                        $order['name'],
+                        $order['requester'],
+                        $order['location'],
+                        $order['meal_type'],
+                        $order['date'],
+                        $order['time'],
+                        $order['meals'],
+                        $order['status'],
+                    ]);
+                }
             } else {
-                fputcsv($handle, ['Reference', 'Title', 'Purpose', 'Requester', 'Location', 'Date', 'Start Time', 'End Time', 'Attendees', 'Status']);
+                fputcsv($handle, ['Reference', 'Title', 'Purpose', 'Type', 'Special Approval', 'Requester', 'Location', 'Date', 'Start Time', 'End Time', 'Attendees', 'Status']);
                 foreach ($data['reservations'] as $res) {
                     fputcsv($handle, [
                         $res->reference ?? '—',
                         $res->title,
                         $res->purpose ?? '—',
+                        ucfirst(str_replace('_', ' ', (string) ($res->type ?: 'standard'))),
+                        $res->special_approval ? 'Yes' : 'No',
                         $res->requester?->name ?? '—',
                         $res->location?->name ?? '—',
                         $res->reservation_date?->format('Y-m-d') ?? '—',
@@ -111,7 +192,7 @@ class ReportController extends Controller
             'data' => $payload['data'],
             'locations' => Location::query()->ordered()->get(),
             'categories' => ResourceCategory::query()->orderBy('name')->get(),
-            'statuses' => ReservationStatus::cases(),
+            'statuses' => ReservationStatus::listFilters(),
             'currentFilters' => $filters,
         ];
     }
@@ -120,36 +201,52 @@ class ReportController extends Controller
     {
         $filters = $this->filterInput($request);
         $data = $this->reports->getReportData($filters);
-        $query = array_filter($data['filters'], fn ($value) => $value !== null && $value !== '');
+        $query = array_filter($data['filters'], fn ($value) => $value !== null && $value !== '' && $value !== 'all');
 
         $utilization = $this->paginateList($data['resource_utilization'], $request, 'util_page', $query);
         $reservations = $this->paginateList($data['reservations'], $request, 'res_page', $query);
+        $invoices = $this->paginateList($data['financial']['invoices']['rows'], $request, 'invoice_page', $query);
         $lecturers = $this->paginateList($data['financial']['by_lecturer'], $request, 'lecturer_page', $query);
+        $hostelStays = $this->paginateList($data['hostel']['stays'], $request, 'hostel_page', $query);
+        $canteenOrders = $this->paginateList($data['canteen']['orders'], $request, 'canteen_page', $query);
 
         $data['resource_utilization'] = $utilization['items'];
         $data['utilization_pager'] = $utilization['pager'];
+
         $data['reservation_rows'] = $reservations['items']->map(fn ($res) => [
             'reference' => $res->reference ?? '—',
+            'url' => $res->destinationUrl(),
             'title' => $res->title,
-            'purpose' => $res->purpose ?? '—',
+            'purpose' => $res->purpose ?: $res->title ?: '—',
+            'type' => ucfirst(str_replace('_', ' ', (string) ($res->type ?: 'standard'))),
+            'special_approval' => (bool) $res->special_approval,
             'requester' => $res->requester?->name ?? '—',
             'location' => $res->location?->name ?? '—',
             'date' => $res->reservation_date?->format('d M Y') ?? '—',
-            'time' => substr((string) $res->start_time, 0, 5).'–'.substr((string) $res->end_time, 0, 5),
+            'time' => trim(substr((string) $res->start_time, 0, 5).'–'.substr((string) $res->end_time, 0, 5), '–') ?: '—',
             'attendees' => $res->attendee_count ?? '—',
             'status' => $res->statusEnum()->label(),
             'status_badge' => $res->statusEnum()->badgeClass(),
         ])->values();
         $data['reservation_pager'] = $reservations['pager'];
+
+        $data['financial']['invoices']['rows'] = $invoices['items'];
+        $data['financial']['invoices']['pager'] = $invoices['pager'];
         $data['financial']['by_lecturer'] = $lecturers['items'];
         $data['financial']['lecturer_pager'] = $lecturers['pager'];
+
+        $data['hostel']['stays'] = $hostelStays['items'];
+        $data['hostel']['pager'] = $hostelStays['pager'];
+
+        $data['canteen']['orders'] = $canteenOrders['items'];
+        $data['canteen']['pager'] = $canteenOrders['pager'];
+
         unset($data['reservations']);
 
-        $export = [
-            'utilization' => route('reports.export', array_merge($query, ['export_type' => 'utilization'])),
-            'reservations' => route('reports.export', array_merge($query, ['export_type' => 'reservations'])),
-            'lecturers' => route('reports.export', array_merge($query, ['export_type' => 'lecturers'])),
-        ];
+        $export = [];
+        foreach (self::EXPORT_TYPES as $exportType) {
+            $export[$exportType] = route('reports.export', array_merge($query, ['export_type' => $exportType]));
+        }
 
         return [
             'filters' => $data['filters'],
@@ -158,6 +255,10 @@ class ReportController extends Controller
             'charts' => [
                 'trend' => $data['booking_trend'],
                 'category' => $data['category_breakdown'],
+                'locations' => $data['location_chart'],
+                'top_resources' => $data['top_resources_chart'],
+                'revenue' => $data['financial']['invoices']['monthly_chart'],
+                'canteen_trend' => $data['canteen']['trend_chart'],
             ],
             'export' => $export,
             'has_filters' => $this->hasUserFilters($filters),
@@ -173,6 +274,7 @@ class ReportController extends Controller
             'resource_category_id',
             'status',
             'search',
+            'usage_filter',
         ]);
     }
 
@@ -183,7 +285,8 @@ class ReportController extends Controller
             || filled($filters['status'] ?? null)
             || filled($filters['search'] ?? null)
             || filled($filters['from_date'] ?? null)
-            || filled($filters['to_date'] ?? null);
+            || filled($filters['to_date'] ?? null)
+            || (filled($filters['usage_filter'] ?? null) && $filters['usage_filter'] !== 'all');
     }
 
     private function paginateList(Collection|array $items, Request $request, string $pageKey, array $query): array
