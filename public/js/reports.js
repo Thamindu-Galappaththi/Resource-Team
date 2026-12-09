@@ -176,6 +176,7 @@
     function renderCharts(charts) {
         if (typeof Chart === 'undefined' || !charts) return;
         destroyCharts();
+        Chart.defaults.animation.duration = 250;
 
         // 1. Booking Volume Trend (Overview)
         const trendCtx = document.getElementById('trendChart');
@@ -472,15 +473,45 @@
         }
     });
 
+    function clearChartPrintImages() {
+        document.querySelectorAll('img.rpt-chart-print').forEach((el) => el.remove());
+    }
+
+    function snapshotCharts() {
+        clearChartPrintImages();
+        const panes = Array.from(document.querySelectorAll('.rpt-tab-pane'));
+        const saved = panes.map((pane) => pane.classList.contains('active'));
+
+        Object.keys(chartInstances).forEach((key) => {
+            const chart = chartInstances[key];
+            if (!chart || !chart.canvas || typeof chart.toBase64Image !== 'function') return;
+
+            const pane = chart.canvas.closest('.rpt-tab-pane');
+            panes.forEach((item) => item.classList.toggle('active', item === pane));
+
+            try {
+                chart.options.animation = false;
+                chart.resize();
+                if (typeof chart.update === 'function') chart.update('none');
+                if ((chart.canvas.width || 0) < 8 || (chart.canvas.height || 0) < 8) return;
+                const img = document.createElement('img');
+                img.className = 'rpt-chart-print';
+                img.alt = '';
+                img.src = chart.toBase64Image('image/png', 0.85);
+                chart.canvas.insertAdjacentElement('afterend', img);
+            } catch (error) {
+                console.error(error);
+            } finally {
+                if (chart.options) chart.options.animation = { duration: 250 };
+            }
+        });
+
+        panes.forEach((pane, index) => pane.classList.toggle('active', saved[index]));
+    }
+
     document.getElementById('rpt-print')?.addEventListener('click', () => {
-        document.documentElement.classList.add('rpt-printing');
-        document.querySelectorAll('.rpt-tab-pane').forEach((pane) => pane.classList.add('active'));
-        resizeCharts();
-        window.setTimeout(() => window.print(), 180);
-    });
-    window.addEventListener('afterprint', () => {
-        document.documentElement.classList.remove('rpt-printing');
-        bindTabs();
+        snapshotCharts();
+        window.print();
     });
 
     bindTabs();

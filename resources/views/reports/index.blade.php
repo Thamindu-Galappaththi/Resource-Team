@@ -4,7 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/create-user.css') }}?v=15">
-<link rel="stylesheet" href="{{ asset('css/reports.css') }}?v=7">
+<link rel="stylesheet" href="{{ asset('css/reports.css') }}?v=9">
 @endpush
 
 @section('content')
@@ -167,5 +167,5 @@ window.RPTIndex = {
     period: @json($data['period']),
 };
 </script>
-<script src="{{ asset('js/reports.js') }}?v=4"></script>
+<script src="{{ asset('js/reports.js') }}?v=6"></script>
 @endpush

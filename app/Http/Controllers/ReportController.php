@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ReservationStatus;
+use App\Enums\ReservationType;
 use App\Models\Location;
 use App\Models\ResourceCategory;
 use App\Services\ReportService;
@@ -161,6 +162,7 @@ class ReportController extends Controller
             } else {
                 fputcsv($handle, ['Reference', 'Title', 'Purpose', 'Type', 'Special Approval', 'Requester', 'Location', 'Date', 'Start Time', 'End Time', 'Attendees', 'Status']);
                 foreach ($data['reservations'] as $res) {
+                    $csvSchedule = $this->reservationCsvSchedule($res);
                     fputcsv($handle, [
                         $res->reference ?? '—',
                         $res->title,
@@ -169,9 +171,9 @@ class ReportController extends Controller
                         $res->special_approval ? 'Yes' : 'No',
                         $res->requester?->name ?? '—',
                         $res->location?->name ?? '—',
-                        $res->reservation_date?->format('Y-m-d') ?? '—',
-                        $res->start_time ?? '—',
-                        $res->end_time ?? '—',
+                        $csvSchedule[0],
+                        $csvSchedule[1],
+                        $csvSchedule[2],
                         $res->attendee_count ?? '0',
                         $res->statusEnum()->label(),
                     ]);
@@ -213,21 +215,25 @@ class ReportController extends Controller
         $data['resource_utilization'] = $utilization['items'];
         $data['utilization_pager'] = $utilization['pager'];
 
-        $data['reservation_rows'] = $reservations['items']->map(fn ($res) => [
-            'reference' => $res->reference ?? '—',
-            'url' => $res->destinationUrl(),
-            'title' => $res->title,
-            'purpose' => $res->purpose ?: $res->title ?: '—',
-            'type' => ucfirst(str_replace('_', ' ', (string) ($res->type ?: 'standard'))),
-            'special_approval' => (bool) $res->special_approval,
-            'requester' => $res->requester?->name ?? '—',
-            'location' => $res->location?->name ?? '—',
-            'date' => $res->reservation_date?->format('d M Y') ?? '—',
-            'time' => trim(substr((string) $res->start_time, 0, 5).'–'.substr((string) $res->end_time, 0, 5), '–') ?: '—',
-            'attendees' => $res->attendee_count ?? '—',
-            'status' => $res->statusEnum()->label(),
-            'status_badge' => $res->statusEnum()->badgeClass(),
-        ])->values();
+        $data['reservation_rows'] = $reservations['items']->map(function ($res) {
+            [$date, $time] = $this->reservationSchedule($res);
+
+            return [
+                'reference' => $res->reference ?? '—',
+                'url' => $res->destinationUrl(),
+                'title' => $res->title,
+                'purpose' => $res->purpose ?: $res->title ?: '—',
+                'type' => ucfirst(str_replace('_', ' ', (string) ($res->type ?: 'standard'))),
+                'special_approval' => (bool) $res->special_approval,
+                'requester' => $res->requester?->name ?? '—',
+                'location' => $res->location?->name ?? '—',
+                'date' => $date,
+                'time' => $time,
+                'attendees' => $res->attendee_count ?? '—',
+                'status' => $res->statusEnum()->label(),
+                'status_badge' => $res->statusEnum()->badgeClass(),
+            ];
+        })->values();
         $data['reservation_pager'] = $reservations['pager'];
 
         $data['financial']['invoices']['rows'] = $invoices['items'];
@@ -287,6 +293,49 @@ class ReportController extends Controller
             || filled($filters['from_date'] ?? null)
             || filled($filters['to_date'] ?? null)
             || (filled($filters['usage_filter'] ?? null) && $filters['usage_filter'] !== 'all');
+    }
+
+    /**
+     * @return array{0:string,1:string}
+     */
+    private function reservationSchedule(\App\Models\Reservation $res): array
+    {
+        $timezone = (string) config('reservations.display_timezone', 'Asia/Colombo');
+        if ($res->type === ReservationType::HOSTEL->value && $res->hostelStay?->check_in_at) {
+            $stay = $res->hostelStay;
+            $checkIn = $stay->check_in_at->timezone($timezone)->format('d M Y H:i');
+            $checkOut = $stay->check_out_at?->timezone($timezone)->format('d M Y H:i') ?? '—';
+
+            return [$checkIn.' – '.$checkOut, ''];
+        }
+
+        return [
+            $res->reservation_date?->format('d M Y') ?? '—',
+            trim(substr((string) $res->start_time, 0, 5).'–'.substr((string) $res->end_time, 0, 5), '–') ?: '—',
+        ];
+    }
+
+    /**
+     * @return array{0:string,1:string,2:string}
+     */
+    private function reservationCsvSchedule(\App\Models\Reservation $res): array
+    {
+        $timezone = (string) config('reservations.display_timezone', 'Asia/Colombo');
+        if ($res->type === ReservationType::HOSTEL->value && $res->hostelStay?->check_in_at) {
+            $stay = $res->hostelStay;
+
+            return [
+                $stay->check_in_at->timezone($timezone)->format('Y-m-d'),
+                $stay->check_in_at->timezone($timezone)->format('H:i'),
+                $stay->check_out_at?->timezone($timezone)->format('Y-m-d H:i') ?? '—',
+            ];
+        }
+
+        return [
+            $res->reservation_date?->format('Y-m-d') ?? '—',
+            $res->start_time ?? '—',
+            $res->end_time ?? '—',
+        ];
     }
 
     private function paginateList(Collection|array $items, Request $request, string $pageKey, array $query): array

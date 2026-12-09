@@ -3,10 +3,14 @@
 namespace Tests\Feature;
 
 use App\Enums\ReservationStatus;
+use App\Enums\ReservationType;
+use App\Models\HostelStayDetail;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\Resource;
+use App\Models\ResourceCategory;
 use App\Models\ResourcePaymentInvoice;
+use App\Models\ResourceType;
 use App\Models\User;
 use Carbon\Carbon;
 use Database\Seeders\RolePermissionSeeder;
@@ -251,5 +255,76 @@ class ReportPageTest extends TestCase
 
         $this->assertStringContainsString('RRS-2026-EXP001', $csv);
         $this->assertStringContainsString('Export me 42', $csv);
+    }
+
+    public function test_hostel_stays_do_not_inflate_resource_hours_and_include_check_times(): void
+    {
+        $admin = User::factory()->role('admin')->create();
+        $tz = 'Asia/Colombo';
+        $date = now($tz)->toDateString();
+        $hall = Resource::factory()->create(['status' => 'active', 'name_model' => 'Board Room']);
+        $hostelCategory = ResourceCategory::factory()->create(['name' => config('hostel.category_name')]);
+        $hostelType = ResourceType::factory()->create(['resource_category_id' => $hostelCategory->id]);
+        $hostelRoom = Resource::factory()->create([
+            'status' => 'active',
+            'name_model' => 'Welisara Hostel Block',
+            'resource_type_id' => $hostelType->id,
+        ]);
+
+        $hallBooking = Reservation::factory()->create([
+            'requester_id' => $admin->id,
+            'created_by_user_id' => $admin->id,
+            'location_id' => $hall->location_id,
+            'status' => ReservationStatus::APPROVED->value,
+            'reservation_date' => $date,
+            'start_time' => '09:00:00',
+            'end_time' => '11:00:00',
+        ]);
+        ReservationItem::factory()->create([
+            'reservation_id' => $hallBooking->id,
+            'resource_id' => $hall->id,
+            'resource_name_snapshot' => $hall->name_model,
+            'starts_at' => Carbon::parse($date.' 09:00:00', $tz)->utc(),
+            'ends_at' => Carbon::parse($date.' 11:00:00', $tz)->utc(),
+        ]);
+
+        $checkIn = Carbon::parse($date.' 14:00:00', $tz)->utc();
+        $checkOut = Carbon::parse($date.' 10:30:00', $tz)->addDay()->utc();
+        $hostelStay = Reservation::factory()->create([
+            'requester_id' => $admin->id,
+            'created_by_user_id' => $admin->id,
+            'location_id' => $hostelRoom->location_id,
+            'type' => ReservationType::HOSTEL->value,
+            'status' => ReservationStatus::APPROVED->value,
+            'reservation_date' => $date,
+            'start_time' => '14:00:00',
+            'end_time' => '10:30:00',
+            'reference' => 'HST-2026-REP001',
+        ]);
+        ReservationItem::factory()->create([
+            'reservation_id' => $hostelStay->id,
+            'resource_id' => $hostelRoom->id,
+            'resource_name_snapshot' => $hostelRoom->name_model,
+            'starts_at' => $checkIn,
+            'ends_at' => $checkOut,
+        ]);
+        HostelStayDetail::factory()->create([
+            'reservation_id' => $hostelStay->id,
+            'guest_name' => 'Report Guest',
+            'check_in_at' => $checkIn,
+            'check_out_at' => $checkOut,
+        ]);
+
+        $payload = $this->actingAs($admin)
+            ->getJson(route('reports.feed', ['from_date' => $date, 'to_date' => $date]))
+            ->assertOk()
+            ->json();
+
+        $this->assertEquals(2.0, $payload['data']['summary']['total_hours_booked']);
+        $this->assertFalse(collect($payload['data']['resource_utilization'])->contains(
+            fn (array $row) => $row['name'] === 'Welisara Hostel Block'
+        ));
+        $this->assertStringContainsString('14:00', $payload['html']);
+        $this->assertStringContainsString('10:30', $payload['html']);
     }
 }

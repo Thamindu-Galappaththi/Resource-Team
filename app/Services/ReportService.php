@@ -88,15 +88,9 @@ class ReportService
         // Filtered reservation query (applies all reservation-level filters)
         $rq = $this->reservationQuery($fromDate, $toDate, $locationId, $categoryId, $status, $search);
 
-        // Unfiltered-by-status query for true confirmed operational metrics when status filter isn't applied
-        $confirmedRq = $this->reservationQuery($fromDate, $toDate, $locationId, $categoryId, $status, $search);
-        if (! $status) {
-            $confirmedRq->whereIn('status', self::CONFIRMED_STATUSES);
-        }
-
         // Summary counts
         $allReservations = (clone $rq)
-            ->with(['requester', 'location'])
+            ->with(['requester', 'location', 'hostelStay'])
             ->orderByDesc('reservation_date')
             ->orderByDesc('start_time')
             ->get();
@@ -126,12 +120,14 @@ class ReportService
             ->where('status', 'active')
             ->when($locationId, fn (Builder $q) => $q->where('location_id', $locationId))
             ->when($categoryId, fn (Builder $q) => $q->whereHas('type', fn (Builder $tq) => $tq->where('resource_category_id', $categoryId)))
+            ->tap(fn (Builder $q) => $this->excludeHostelResources($q))
             ->count();
 
         $maintenanceResources = Resource::query()
             ->where('status', 'under_maintenance')
             ->when($locationId, fn (Builder $q) => $q->where('location_id', $locationId))
             ->when($categoryId, fn (Builder $q) => $q->whereHas('type', fn (Builder $tq) => $tq->where('resource_category_id', $categoryId)))
+            ->tap(fn (Builder $q) => $this->excludeHostelResources($q))
             ->count();
 
         $totalCapacityHours = max(1, $activeResources * $workingDays * 8);
@@ -309,6 +305,7 @@ class ReportService
             ->whereHas('reservation', function (Builder $q) use ($from, $to, $locationId, $status, $search) {
                 $q->whereDate('reservation_date', '>=', $from->toDateString())
                     ->whereDate('reservation_date', '<=', $to->toDateString())
+                    ->tap(fn (Builder $inner) => $this->excludeHostelReservations($inner))
                     ->when($locationId, fn (Builder $lq) => $lq->where('location_id', $locationId))
                     ->when($status, fn (Builder $sq) => $sq->where('status', $status))
                     ->when($search, function (Builder $sq) use ($search) {
@@ -323,6 +320,21 @@ class ReportService
             ->when($categoryId, function (Builder $q) use ($categoryId) {
                 $q->whereHas('resource.type', fn (Builder $tq) => $tq->where('resource_category_id', $categoryId));
             });
+    }
+
+    private function excludeHostelReservations(Builder $query): Builder
+    {
+        return $query->where(function (Builder $inner) {
+            $inner->whereNull('type')
+                ->orWhere('type', '!=', ReservationType::HOSTEL->value);
+        });
+    }
+
+    private function excludeHostelResources(Builder $query): Builder
+    {
+        $hostelCategory = (string) config('hostel.category_name');
+
+        return $query->whereDoesntHave('type.category', fn (Builder $category) => $category->where('name', $hostelCategory));
     }
 
     private function countWorkingDays(Carbon $from, Carbon $to): int
@@ -469,12 +481,14 @@ class ReportService
             ->where('status', 'active')
             ->when($locId, fn (Builder $q) => $q->where('location_id', $locId))
             ->when($catId, fn (Builder $q) => $q->whereHas('type', fn (Builder $tq) => $tq->where('resource_category_id', $catId)))
+            ->tap(fn (Builder $q) => $this->excludeHostelResources($q))
             ->get(['id', 'location_id'])
             ->groupBy('location_id');
 
         $reservationsByLoc = Reservation::query()
             ->whereDate('reservation_date', '>=', $from->toDateString())
             ->whereDate('reservation_date', '<=', $to->toDateString())
+            ->tap(fn (Builder $q) => $this->excludeHostelReservations($q))
             ->when($locId, fn (Builder $q) => $q->where('location_id', $locId))
             ->when($catId, fn (Builder $q) => $q->whereHas('items.resource.type', fn (Builder $tq) => $tq->where('resource_category_id', $catId)))
             ->get(['id', 'location_id', 'status'])
@@ -556,6 +570,7 @@ class ReportService
             ->with(['type.category', 'location'])
             ->when($locId, fn (Builder $q) => $q->where('location_id', $locId))
             ->when($catId, fn (Builder $q) => $q->whereHas('type', fn (Builder $tq) => $tq->where('resource_category_id', $catId)))
+            ->tap(fn (Builder $q) => $this->excludeHostelResources($q))
             ->orderBy('name_model')
             ->get();
 
@@ -931,6 +946,7 @@ class ReportService
             ->whereHas('reservation', function (Builder $q) use ($from, $to, $locId, $status) {
                 $q->whereDate('reservation_date', '>=', $from->toDateString())
                     ->whereDate('reservation_date', '<=', $to->toDateString())
+                    ->tap(fn (Builder $inner) => $this->excludeHostelReservations($inner))
                     ->when($locId, fn (Builder $lq) => $lq->where('location_id', $locId))
                     ->when($status, fn (Builder $sq) => $sq->where('status', $status))
                     ->when(! $status, fn (Builder $sq) => $sq->whereIn('status', self::CONFIRMED_STATUSES));
@@ -1252,8 +1268,8 @@ class ReportService
             'location' => $s->reservation?->location?->name ?? '—',
             'bed_group' => $s->bedGroupLabel() ?? 'Unspecified',
             'guests' => (int) ($s->number_of_guests ?? 1),
-            'check_in' => $s->check_in_at?->copy()->timezone($timezone)->format('d M Y') ?? '—',
-            'check_out' => $s->check_out_at?->copy()->timezone($timezone)->format('d M Y') ?? '—',
+            'check_in' => $s->check_in_at?->copy()->timezone($timezone)->format('d M Y H:i') ?? '—',
+            'check_out' => $s->check_out_at?->copy()->timezone($timezone)->format('d M Y H:i') ?? '—',
             'status' => $s->reservation?->statusEnum()->label() ?? '—',
             'status_badge' => $s->reservation?->statusEnum()->badgeClass() ?? 'bg-secondary',
         ])->values();
@@ -1360,6 +1376,7 @@ class ReportService
 
         $orderRows = $orders->map(fn (CanteenReservation $o) => [
             'reference' => $o->reservation_ref ?? '—',
+            'url' => route('canteen.show', $o),
             'name' => $o->reservation_name ?: '—',
             'requester' => $o->requestedBy?->name ?? '—',
             'location' => $o->location?->name ?? '—',

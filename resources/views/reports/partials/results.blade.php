@@ -354,7 +354,7 @@
             @endif
         </div>
         <div class="rpt-card-body">
-            <div class="table-responsive">
+            <div class="table-responsive rpt-heatmap-wrap">
                 <table class="rpt-heatmap-table">
                     <thead>
                         <tr>
@@ -1011,7 +1011,13 @@
                 <tbody>
                     @forelse($data['canteen']['orders'] as $order)
                         <tr>
-                            <td data-label="Reference"><strong>{{ $order['reference'] }}</strong></td>
+                            <td data-label="Reference">
+                                @if(!empty($order['url']))
+                                    <a href="{{ $order['url'] }}" class="fw-bold text-decoration-none">{{ $order['reference'] }}</a>
+                                @else
+                                    <strong>{{ $order['reference'] }}</strong>
+                                @endif
+                            </td>
                             <td data-label="Order / Event">{{ $order['name'] }}</td>
                             <td data-label="Requester">{{ $order['requester'] }}</td>
                             <td data-label="Location">{{ $order['location'] }}</td>
