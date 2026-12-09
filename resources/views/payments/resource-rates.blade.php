@@ -6,15 +6,17 @@
 <link rel="stylesheet" href="{{ asset('css/create-user.css') }}?v=15">
 <link rel="stylesheet" href="{{ asset('css/reservation-index.css') }}?v=18">
 <link rel="stylesheet" href="{{ asset('css/resource-calendar.css') }}?v=38">
-<link rel="stylesheet" href="{{ asset('css/resource-payments.css') }}?v=48">
+<link rel="stylesheet" href="{{ asset('css/resource-payments.css') }}?v=49">
+<link rel="stylesheet" href="{{ asset('css/billing-ui.css') }}?v=5">
+<link rel="stylesheet" href="{{ asset('css/dashboard-role.css') }}?v={{ @filemtime(public_path('css/dashboard-role.css')) ?: time() }}">
 @endpush
 
 @section('content')
 @php
-    $locationOptions = $locations->map(fn ($location) => [
+    $locationOptions = collect([['value' => '', 'label' => 'All locations']])->concat($locations->map(fn ($location) => [
         'value' => (string) $location->id,
         'label' => $location->name,
-    ])->values();
+    ]))->values();
     $categoryOptions = $categories->map(fn ($category) => [
         'value' => (string) $category->id,
         'label' => $category->name,
@@ -27,25 +29,24 @@
     $oldLocation = (string) old('location_id', '');
     $oldCategory = (string) old('resource_category_id', '');
     $oldType = (string) old('resource_type_id', '');
-    $oldLocationLabel = $locationOptions->firstWhere('value', $oldLocation)['label'] ?? 'Select a location';
+    $oldLocationLabel = $locationOptions->firstWhere('value', $oldLocation)['label'] ?? 'All locations';
     $oldCategoryLabel = $categoryOptions->firstWhere('value', $oldCategory)['label'] ?? 'Select category';
     $oldTypeLabel = $typeOptions->firstWhere('value', $oldType)['label'] ?? 'Select type';
     $catalogCategoryOptions = collect([['value' => '', 'label' => 'All categories']])->concat($categoryOptions)->all();
     $catalogTypeOptions = collect([['value' => '', 'label' => 'All types']])->concat($typeOptions->map(fn ($type) => ['value' => $type['value'], 'label' => $type['label']]))->all();
-    $activeTab = 'rates';
-    if (session('rr_tab') === 'history') {
-        $activeTab = 'history';
-    } elseif (session('rr_tab') === 'discounts' || $errors->hasAny(['customer_category', 'discount_percent']) || old('customer_category') !== null || old('discount_percent') !== null) {
-        $activeTab = 'discounts';
-    }
+    $activeTab = session('rr_tab') === 'history' ? 'history' : 'rates';
 @endphp
-<div class="container-fluid mt-4 rsv-page rp-page rr-admin" data-rr-tab="{{ $activeTab }}">
-    <header class="rr-page-heading">
-        <div>
+<div class="container-fluid mt-4 rsv-page rp-page rr-admin" data-rr-tab="{{ $activeTab }}" data-catalog-location="{{ $catalogLocation }}" data-density="comfortable" data-bulk-status-url="{{ route('payments.rates.bulk-status') }}" data-bulk-adjust-url="{{ route('payments.rates.bulk-adjust') }}">
+    <header class="rd-hero rr-dashboard-page-heading">
+        <div class="rd-hero__copy">
+            <nav class="billing-breadcrumb" aria-label="Breadcrumb"><a href="{{ route('payments.resources') }}">Billing</a><span aria-hidden="true">›</span><span>Rates</span></nav>
             <h1>Resource Rates</h1>
-            <p>Set daily and half-day rates by location, resource category, and resource type.</p>
+            <p class="rd-hero__sub">Set daily and half-day rates by location, resource category, and resource type.</p>
         </div>
-        <a href="{{ route('payments.resources') }}" class="rr-back-link"><i class="ti ti-receipt"></i> Back to invoicing</a>
+        <nav class="rd-hero__actions" aria-label="Rate page actions">
+            <a href="#rr-add-rate" class="rd-btn rd-btn--solid rr-hero-add-rate" data-rr-open-rate-form><i class="ti ti-plus" aria-hidden="true"></i> Add rate</a>
+            <a href="{{ route('payments.resources') }}" class="rd-btn rd-btn--outline rr-back-link"><i class="ti ti-receipt" aria-hidden="true"></i> Back to invoicing</a>
+        </nav>
     </header>
 
     @if(session('success'))
@@ -63,44 +64,42 @@
 
     <nav class="rr-tabs" aria-label="Resource rate sections">
         <a href="#rr-rates" @class(['is-active' => $activeTab === 'rates']) @if($activeTab === 'rates') aria-current="page" @endif>Rates</a>
-        <a href="#rr-discounts" @class(['is-active' => $activeTab === 'discounts']) @if($activeTab === 'discounts') aria-current="page" @endif>Discounts</a>
         <a href="#rr-history" @class(['is-active' => $activeTab === 'history']) @if($activeTab === 'history') aria-current="page" @endif>History</a>
     </nav>
 
     <div class="rr-stats rc-cards">
-        <div class="rc-card">
+        <a class="rc-card rr-stat-link" href="{{ route('payments.rates.index', ['catalog_status' => 'all']) }}">
             <span class="rc-card-icon" aria-hidden="true"><i class="ti ti-list-details"></i></span>
             <div class="rc-card-label">Rates</div>
             <div class="rc-card-value">{{ number_format($rateCount) }}</div>
-        </div>
-        <div class="rc-card">
+        </a>
+        <a class="rc-card rr-stat-link" href="{{ route('payments.rates.index', ['catalog_status' => 'active']) }}">
             <span class="rc-card-icon" aria-hidden="true"><i class="ti ti-circle-check"></i></span>
             <div class="rc-card-label">Active rates</div>
             <div class="rc-card-value" id="rr-active-rates">{{ number_format($activeRateCount) }}</div>
+        </a>
+        <div class="rc-card" style="--stat-color:#d97706;--stat-icon-bg:#fff4e5">
+            <span class="rc-card-icon" aria-hidden="true"><i class="ti ti-chart-bar"></i></span>
+            <div class="rc-card-label">Average daily rate</div>
+            <div class="rc-card-value rr-stat-money">LKR {{ number_format((float) $averageDailyRate, 2) }}</div>
         </div>
-        <div class="rc-card">
-            <span class="rc-card-icon" aria-hidden="true"><i class="ti ti-percentage"></i></span>
-            <div class="rc-card-label">Active discounts</div>
-            <div class="rc-card-value" id="rr-active-discounts">{{ number_format($activeDiscountCount) }}</div>
+        <div class="rc-card" style="--stat-color:#1769c2;--stat-icon-bg:#e8f0fa">
+            <span class="rc-card-icon" aria-hidden="true"><i class="ti ti-clock"></i></span>
+            <div class="rc-card-label">Last updated</div>
+            <div class="rc-card-value rr-stat-date">{{ $lastRateUpdated ? \Illuminate\Support\Carbon::parse($lastRateUpdated)->format('d M Y') : '—' }}</div>
         </div>
     </div>
 
-    <section class="card border-0 rsv-panel mb-4 rr-management" id="rr-add-rate">
+    <section class="card border-0 rsv-panel mb-4 rr-management rr-add-rate-card" id="rr-add-rate" aria-labelledby="rr-add-rate-title">
         <div class="rr-catalog-heading">
-            <div>
-                <span class="rp-title-icon"><i class="ti ti-tag"></i></span>
-                <div>
-                    <h2 class="rr-section-title">Add rate</h2>
-                    <p class="rr-muted">Choose a location, then a category and resource type.</p>
-                </div>
-            </div>
+            <div><span class="rp-title-icon"><i class="ti ti-tag" aria-hidden="true"></i></span><div><h2 class="rr-section-title" id="rr-add-rate-title">Add resource rate</h2><p class="rr-muted">Set location, category, resource type, and pricing.</p></div></div>
         </div>
         <div class="card-body">
             <form method="POST" action="{{ route('payments.rates.store') }}" class="rr-fields rr-add-fields" novalidate>
                 @csrf
                 <div class="rr-field">
-                    <label class="form-label" for="rr-location">Location <span class="text-danger">*</span></label>
-                    <x-rm-select id="rr-location" name="location_id" placeholder="Select a location" :value="$oldLocation" :selected-label="$oldLocationLabel" :options="$locationOptions->all()" data-rr-required required />
+                    <label class="form-label" for="rr-location">Location</label>
+                    <x-rm-select id="rr-location" name="location_id" placeholder="All locations" :value="$oldLocation" :selected-label="$oldLocationLabel" :options="$locationOptions->all()" />
                     <p class="rr-field-error"></p>
                 </div>
                 <div class="rr-field">
@@ -115,20 +114,20 @@
                 </div>
                 <div class="rr-field">
                     <label class="form-label" for="rr-daily">Daily rate (LKR) <span class="text-danger">*</span> <small class="rr-time-hint">09:00 – 17:00</small></label>
-                    <input id="rr-daily" type="number" name="daily_rate" class="form-control" min="0" step="0.01" value="{{ old('daily_rate') }}" required data-rr-required>
-                    <p class="rr-field-error"></p>
+                    <div class="rr-currency-field"><span aria-hidden="true">LKR</span><input id="rr-daily" type="text" inputmode="decimal" name="daily_rate" class="form-control rr-currency-input" min="0.01" step="0.01" value="{{ old('daily_rate') }}" required data-rr-required aria-describedby="rr-daily-error"></div>
+                    <p class="rr-field-error{{ $errors->has('daily_rate') ? ' is-visible' : '' }}" id="rr-daily-error">{{ $errors->first('daily_rate') }}</p>
                 </div>
                 <div class="rr-field">
                     <label class="form-label" for="rr-half-day">Half-day rate (LKR) <span class="text-danger">*</span> <small class="rr-time-hint">09:00–13:00 / 13:00–17:00</small></label>
-                    <input id="rr-half-day" type="number" name="half_day_rate" class="form-control" min="0" step="0.01" value="{{ old('half_day_rate') }}" required data-rr-required>
-                    <p class="rr-field-error"></p>
+                    <div class="rr-currency-field"><span aria-hidden="true">LKR</span><input id="rr-half-day" type="text" inputmode="decimal" name="half_day_rate" class="form-control rr-currency-input" min="0.01" step="0.01" value="{{ old('half_day_rate') }}" required data-rr-required aria-describedby="rr-half-day-error"></div>
+                    <p class="rr-field-error{{ $errors->has('half_day_rate') ? ' is-visible' : '' }}" id="rr-half-day-error">{{ $errors->first('half_day_rate') }}</p>
                 </div>
                 <div class="rr-field">
                     <label class="form-label" for="rr-status">Status</label>
                     <x-rm-select id="rr-status" name="status" placeholder="Active" :value="old('status', 'active')" :selected-label="old('status', 'active') === 'inactive' ? 'Inactive' : 'Active'" :options="[['value' => 'active', 'label' => 'Active'], ['value' => 'inactive', 'label' => 'Inactive']]" />
                 </div>
                 <div class="rr-field rr-field-action">
-                    <button type="submit" class="btn btn-primary rr-submit rr-submit-rate">Add Rate</button>
+                    <button type="submit" class="btn btn-primary rr-submit rr-submit-rate">Save rate</button>
                 </div>
             </form>
         </div>
@@ -156,10 +155,12 @@
                 <div class="rr-field"><label class="form-label" for="rr-category-filter">Resource category</label><x-rm-select id="rr-category-filter" name="catalog_category" placeholder="All categories" :value="$catalogCategory ?? ''" :options="$catalogCategoryOptions" /></div>
                 <div class="rr-field"><label class="form-label" for="rr-type-filter">Resource type</label><x-rm-select id="rr-type-filter" name="catalog_type" placeholder="All types" :value="$catalogType ?? ''" :options="$catalogTypeOptions" /></div>
                 <div class="rr-field"><label class="form-label" for="rr-status-filter">Status</label><x-rm-select id="rr-status-filter" name="catalog_status" placeholder="Active" :value="$catalogStatus ?? 'active'" :options="[['value' => 'active', 'label' => 'Active'], ['value' => 'all', 'label' => 'All statuses'], ['value' => 'inactive', 'label' => 'Inactive']]" /></div>
+                <div class="rr-field"><label class="form-label" for="rr-per-page">Rows per page</label><select id="rr-per-page" name="catalog_per_page" class="form-select"><option value="10" @selected($catalogPerPage === 10)>10</option><option value="25" @selected($catalogPerPage === 25)>25</option><option value="50" @selected($catalogPerPage === 50)>50</option></select></div>
                 <div class="rr-field rr-catalog-actions">
                     <label class="form-label rr-field-spacer" for="rr-clear-filters">&nbsp;</label>
                     <div class="rr-catalog-actions-row">
-                        <button id="rr-clear-filters" type="button" class="rsv-filter-btn rsv-filter-clear" @disabled($catalogSearch === '' && ($catalogCategory ?? '') === '' && ($catalogType ?? '') === '' && ($catalogStatus ?? 'active') === 'active')>Clear</button>
+                        <button id="rr-clear-filters" type="button" class="rsv-filter-btn rsv-filter-clear" @disabled($catalogSearch === '' && ($catalogCategory ?? '') === '' && ($catalogType ?? '') === '' && ($catalogStatus ?? 'active') === 'active' && $catalogLocation === '')>Clear</button>
+                        <button id="rr-density-toggle" type="button" class="btn rr-export-btn rr-density-toggle" aria-pressed="false" title="Toggle table density">Comfortable</button>
                         <button id="rr-export-csv" type="button" class="btn rr-export-btn" aria-label="Export CSV"><i class="ti ti-download"></i> Export CSV</button>
                     </div>
                 </div>
@@ -170,87 +171,7 @@
         </div>
     </section>
 
-    <section class="card border-0 rsv-panel mb-4 rr-management" id="rr-discounts">
-        <div class="card-body">
-            <h2 class="rr-section-title">Customer category discounts</h2>
-            <p class="rr-muted mb-3">The category must match the requester’s user type, such as student or staff. The discount applies after the rate subtotal and before tax.</p>
-            <form method="POST" action="{{ route('payments.discounts.store') }}" class="rr-fields rr-discount-fields mb-3" autocomplete="off" novalidate>
-                @csrf
-                <div class="rr-field">
-                    <label class="form-label" for="rr-category">Customer category</label>
-                    <input id="rr-category" type="text" name="customer_category" class="form-control" maxlength="80" data-rr-pattern="[A-Za-z0-9_-]+" value="{{ old('customer_category') }}" autocomplete="off" data-rr-required>
-                    <p class="rr-field-error">Use letters, numbers, hyphens, or underscores.</p>
-                </div>
-                <div class="rr-field">
-                    <label class="form-label" for="rr-percent">Discount percent</label>
-                    <input id="rr-percent" type="number" name="discount_percent" class="form-control" min="0" max="100" step="0.01" value="{{ old('discount_percent', 0) }}" data-rr-required>
-                    <p class="rr-field-error"></p>
-                </div>
-                <div class="rr-field rr-field-inline-action">
-                    <label class="form-label rr-field-spacer" for="rr-discount-submit">&nbsp;</label>
-                    <button id="rr-discount-submit" type="submit" class="btn btn-primary rr-submit">Add discount</button>
-                </div>
-            </form>
-            <div class="table-responsive">
-                <table class="table rsv-table mb-0">
-                    <thead>
-                        <tr><th>Category</th><th>Discount</th><th>Status</th><th>Actions</th></tr>
-                    </thead>
-                    <tbody>
-                    @forelse($discountRules as $rule)
-                        <tr>
-                            <td data-label="Category">{{ $rule->customer_category }}</td>
-                            <td data-label="Discount">{{ number_format($rule->discount_percent, 2) }}%</td>
-                            <td data-label="Status">
-                                @if($rule->is_active)
-                                    <span class="badge text-bg-success">Active</span>
-                                @else
-                                    <span class="badge text-bg-secondary">Inactive</span>
-                                @endif
-                            </td>
-                            <td data-label="Actions" class="rsv-actions">
-                                <div class="rr-actions">
-                                    <button type="button" class="btn btn-sm btn-outline-secondary rsv-icon-btn rr-edit-discount"
-                                        title="Edit" aria-label="Edit {{ $rule->customer_category }} discount"
-                                        data-action="{{ route('payments.discounts.update', $rule) }}"
-                                        data-category="{{ $rule->customer_category }}"
-                                        data-percent="{{ $rule->discount_percent }}"><i class="ti ti-edit"></i></button>
-                                    @if($rule->is_active)
-                                        <form method="POST" action="{{ route('payments.discounts.deactivate', $rule) }}" data-confirm-title="Deactivate this discount?" data-confirm-text="This category will use a 0% discount until a new rule is added." data-confirm-button="Deactivate" data-confirm-kind="deactivate">
-                                            @csrf
-                                            @method('PATCH')
-                                            <button class="btn btn-sm btn-outline-danger rsv-icon-btn" type="submit" title="Deactivate" aria-label="Deactivate {{ $rule->customer_category }} discount"><i class="ti ti-ban"></i></button>
-                                        </form>
-                                    @else
-                                        <form method="POST" action="{{ route('payments.discounts.activate', $rule) }}" data-confirm-title="Activate this discount?" data-confirm-text="This category discount will apply again when a reservation is invoiced." data-confirm-button="Activate" data-confirm-kind="activate">
-                                            @csrf
-                                            @method('PATCH')
-                                            <button class="btn btn-sm btn-outline-success rsv-icon-btn" type="submit" title="Activate" aria-label="Activate {{ $rule->customer_category }} discount"><i class="ti ti-circle-check"></i></button>
-                                        </form>
-                                    @endif
-                                </div>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr class="rr-empty-row"><td colspan="4">No category discounts configured. Categories without a rule use a 0% discount.</td></tr>
-                    @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </section>
-
     <section class="card border-0 rsv-panel mb-4 rr-management" id="rr-history">
-        <div class="card-body">
-            <h2 class="rr-section-title">Discount change history</h2>
-            <p class="rr-muted mb-3">Discount create, update, activate, and deactivate records.</p>
-            <div id="rr-discount-history" class="rr-history-body">
-                @include('payments.partials.discount-history')
-            </div>
-        </div>
-    </section>
-
-    <section class="card border-0 rsv-panel mb-4 rr-management" id="rr-rate-history-panel">
         <div class="card-body">
             <h2 class="rr-section-title">Rate change history</h2>
             <p class="rr-muted mb-3">Rate create, update, activate, and deactivate records.</p>
@@ -259,6 +180,24 @@
             </div>
         </div>
     </section>
+</div>
+
+<div class="modal fade rsv-modal rr-modal-md rr-import-preview" id="rr-import-preview-modal" tabindex="-1" aria-labelledby="rr-import-preview-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
+        <div class="modal-content">
+            <div class="modal-header"><div><h2 class="modal-title h5" id="rr-import-preview-title">Review rate import</h2><p class="rr-muted mb-0" id="rr-import-summary">Check the rows before importing.</p></div><button type="button" class="rsv-modal-close" data-bs-dismiss="modal" aria-label="Close import preview"><i class="ti ti-x" aria-hidden="true"></i></button></div>
+            <div class="modal-body"><div class="table-responsive"><table class="table rsv-table"><thead><tr><th>Row</th><th>Location</th><th>Resource</th><th>Daily</th><th>Half-day</th><th>Validation</th></tr></thead><tbody id="rr-import-preview-rows"></tbody></table></div></div>
+            <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" id="rr-import-valid">Import valid rows</button></div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade rsv-modal rr-modal-md" id="rr-adjust-modal" tabindex="-1" aria-labelledby="rr-adjust-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header"><div><h2 class="modal-title h5" id="rr-adjust-title">Preview rate adjustment</h2><p class="rr-muted mb-0">Review the new daily and half-day rates before saving.</p></div><button type="button" class="rsv-modal-close" data-bs-dismiss="modal" aria-label="Close rate adjustment preview"><i class="ti ti-x" aria-hidden="true"></i></button></div>
+        <div class="modal-body"><label class="form-label" for="rr-adjust-percent">Adjustment percentage</label><input type="number" class="form-control" id="rr-adjust-percent" min="-99.99" max="1000" step="0.01" value="0"><p class="rr-field-error" id="rr-adjust-error"></p><div class="table-responsive mt-3"><table class="table rsv-table"><thead><tr><th>Resource</th><th>Old daily</th><th>New daily</th><th>Old half-day</th><th>New half-day</th></tr></thead><tbody id="rr-adjust-preview"></tbody></table></div></div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" id="rr-adjust-confirm">Apply adjustment</button></div>
+    </div></div>
 </div>
 
 <div class="modal fade rsv-modal rr-modal-md" id="rr-rate-modal" tabindex="-1" aria-labelledby="rr-edit-title" aria-hidden="true">
@@ -272,11 +211,11 @@
             </div>
             <div class="modal-body">
                 <div class="rr-fields rr-add-fields">
-                <div class="rr-field"><label class="form-label" for="rr-edit-location">Location <span class="text-danger">*</span></label><x-rm-select id="rr-edit-location" name="location_id" placeholder="Select a location" value="" selected-label="Select a location" :options="$locationOptions->all()" data-rr-required required /><p class="rr-field-error"></p></div>
+                <div class="rr-field"><label class="form-label" for="rr-edit-location">Location</label><x-rm-select id="rr-edit-location" name="location_id" placeholder="All locations" value="" selected-label="All locations" :options="$locationOptions->all()" /><p class="rr-field-error"></p></div>
                 <div class="rr-field"><label class="form-label" for="rr-edit-category">Resource category <span class="text-danger">*</span></label><x-rm-select id="rr-edit-category" name="resource_category_id" placeholder="Select category" value="" selected-label="Select category" :options="$categoryOptions->all()" data-rr-required required /><p class="rr-field-error"></p></div>
                 <div class="rr-field"><label class="form-label" for="rr-edit-type">Resource type <span class="text-danger">*</span></label><x-rm-select id="rr-edit-type" name="resource_type_id" placeholder="Select type" value="" selected-label="Select type" :options="[]" data-rr-required required /><p class="rr-field-error"></p></div>
-                <div class="rr-field"><label class="form-label" for="rr-edit-daily">Daily rate (LKR) <span class="text-danger">*</span> <small class="rr-time-hint">09:00 – 17:00</small></label><input id="rr-edit-daily" type="number" name="daily_rate" class="form-control" min="0" step="0.01" required data-rr-required><p class="rr-field-error"></p></div>
-                <div class="rr-field"><label class="form-label" for="rr-edit-half-day">Half-day rate (LKR) <span class="text-danger">*</span> <small class="rr-time-hint">09:00–13:00 / 13:00–17:00</small></label><input id="rr-edit-half-day" type="number" name="half_day_rate" class="form-control" min="0" step="0.01" required data-rr-required><p class="rr-field-error"></p></div>
+                <div class="rr-field"><label class="form-label" for="rr-edit-daily">Daily rate (LKR) <span class="text-danger">*</span> <small class="rr-time-hint">09:00 – 17:00</small></label><div class="rr-currency-field"><span aria-hidden="true">LKR</span><input id="rr-edit-daily" type="text" inputmode="decimal" name="daily_rate" class="form-control rr-currency-input" required data-rr-required></div><p class="rr-field-error"></p></div>
+                <div class="rr-field"><label class="form-label" for="rr-edit-half-day">Half-day rate (LKR) <span class="text-danger">*</span> <small class="rr-time-hint">09:00–13:00 / 13:00–17:00</small></label><div class="rr-currency-field"><span aria-hidden="true">LKR</span><input id="rr-edit-half-day" type="text" inputmode="decimal" name="half_day_rate" class="form-control rr-currency-input" required data-rr-required></div><p class="rr-field-error"></p></div>
                 <div class="rr-field"><label class="form-label" for="rr-edit-status">Status</label><x-rm-select id="rr-edit-status" name="status" placeholder="Active" value="active" selected-label="Active" :options="[['value' => 'active', 'label' => 'Active'], ['value' => 'inactive', 'label' => 'Inactive']]" /></div>
                 </div>
             </div>
@@ -330,33 +269,12 @@
     </div>
 </div>
 
-<div class="modal fade rsv-modal rr-modal-sm" id="rr-discount-modal" tabindex="-1" aria-labelledby="rr-discount-title" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <form method="POST" id="rr-discount-edit-form" class="modal-content" novalidate>
-            @csrf
-            @method('PUT')
-            <div class="modal-header">
-                <h2 class="modal-title h5" id="rr-discount-title">Edit discount</h2>
-                <button type="button" class="rsv-modal-close" data-bs-dismiss="modal" aria-label="Close"><i class="ti ti-x"></i></button>
-            </div>
-            <div class="modal-body">
-                <div class="row g-3">
-                <div class="col-12"><label class="form-label" for="rr-edit-category">Customer category</label><input id="rr-edit-category" type="text" name="customer_category" class="form-control" maxlength="80" data-rr-pattern="[A-Za-z0-9_-]+" data-rr-required><p class="rr-field-error"></p></div>
-                <div class="col-12"><label class="form-label" for="rr-edit-percent">Discount percent</label><input id="rr-edit-percent" type="number" name="discount_percent" class="form-control" min="0" max="100" step="0.01" data-rr-required><p class="rr-field-error"></p></div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary">Save discount</button>
-            </div>
-        </form>
-    </div>
-</div>
 @endsection
 
 @push('scripts')
 <script type="application/json" id="rr-catalog">@json(['types' => $typeOptions, 'categories' => $categoryOptions, 'locations' => $locationOptions])</script>
 <script src="{{ asset('js/resource-select.js') }}?v=3"></script>
-<script src="{{ asset('js/resource-rates.js') }}?v=22"></script>
+<script src="{{ asset('js/resource-rates.js') }}?v=26"></script>
+<script src="{{ asset('js/billing-ui.js') }}?v=2"></script>
 @endpush
 

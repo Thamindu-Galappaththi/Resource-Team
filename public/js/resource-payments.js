@@ -83,7 +83,6 @@
         document.getElementById('rp-base-fee').textContent = hasLoadedRate && Number(reservation?.base_fee) === 0 ? 'Free' : money(reservation?.base_fee);
         document.getElementById('rp-extra-fee').textContent = hasLoadedRate && Number(reservation?.extra_hour_fee) === 0 ? 'Free' : money(reservation?.extra_hour_fee);
         document.getElementById('rp-tax-fee').textContent = money(reservation?.tax_fee);
-        document.getElementById('rp-discount').textContent = '− ' + money(reservation?.discount);
         document.getElementById('rp-total').textContent = money(reservation?.total);
         document.getElementById('rp-extra-detail').textContent = lines.length
             ? lines.map(line => `${line.resource}: ${Number(line.extra_hours).toFixed(1)} extra hrs × ${Number(line.extra_hourly_unit_rate) === 0 ? 'Free' : money(line.extra_hourly_unit_rate)}/hr`).join(' · ')
@@ -92,9 +91,8 @@
             ? lines.map(line => `${line.resource}: ${line.booking_type} (${line.booking_time}) · ${Number(line.base_fee) === 0 ? 'Free' : money(line.base_fee)}`).join(' · ')
             : (loaded ? 'Rate not available' : 'Includes first hours from the applicable rate');
         document.getElementById('rp-tax-detail').textContent = reservation?.tax_percent === null
-            ? 'Per resource rate after discount'
-            : `${Number(reservation?.tax_percent || 0).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')}% after discount`;
-        document.getElementById('rp-discount-detail').textContent = `${Number(reservation?.discount_percent || 0).toFixed(2).replace(/\.00$/, '')}% customer category discount`;
+            ? 'Per resource rate'
+            : `${Number(reservation?.tax_percent || 0).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')}%`;
 
         const status = document.getElementById('rp-status');
         status.textContent = paid ? 'PAID' : 'UNPAID';
